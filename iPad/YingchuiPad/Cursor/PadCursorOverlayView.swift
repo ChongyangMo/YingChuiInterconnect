@@ -6,6 +6,7 @@ final class PadCursorOverlayView: UIView {
     weak var model: PadCursorModel?
     private let clipLayer = CALayer()
     let cursorLayer = CALayer()
+    private var renderedImage: CGImage?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -35,11 +36,19 @@ final class PadCursorOverlayView: UIView {
         }
         let content = AVMakeRect(aspectRatio: CGSize(width: capture.width, height: capture.height), insideRect: bounds)
         let scale = content.width / capture.width
+        let pixels = max(1, window?.screen.scale ?? traitCollection.displayScale)
+        func aligned(_ value: CGFloat) -> CGFloat { (value * pixels).rounded() / pixels }
         clipLayer.frame = content
-        cursorLayer.contents = image
-        cursorLayer.bounds = CGRect(x: 0, y: 0, width: shape.width * scale, height: shape.height * scale)
-        cursorLayer.position = CGPoint(x: (point.x - capture.x - shape.hotSpot.x) * scale,
-                                       y: (point.y - capture.y - shape.hotSpot.y) * scale)
+        cursorLayer.contentsScale = pixels
+        if renderedImage !== image {
+            renderedImage = image
+            cursorLayer.contents = image
+        }
+        cursorLayer.bounds = CGRect(x: 0, y: 0, width: max(1 / pixels, aligned(shape.width * scale)),
+                                   height: max(1 / pixels, aligned(shape.height * scale)))
+        // 对齐最终显示像素，避免镜像缩放后细边随小数坐标反复变淡。
+        cursorLayer.position = CGPoint(x: aligned(content.minX + (point.x - capture.x - shape.hotSpot.x) * scale) - content.minX,
+                                       y: aligned(content.minY + (point.y - capture.y - shape.hotSpot.y) * scale) - content.minY)
         cursorLayer.isHidden = false
     }
 }

@@ -9,7 +9,7 @@ extension PadConnectionModel {
     @MainActor
     func restartBrowsing() {
         discoveredHosts = []
-        discoveryStatus = "正在重新查找附近的 Mac"
+        discoveryStatus = "正在重新查找附近的电脑"
         networkQueue.async { [weak self] in
             guard let self else { return }
             self.stopBrowsingOnNetworkQueue()
@@ -33,7 +33,7 @@ extension PadConnectionModel {
             guard let self, let newBrowser, self.browser === newBrowser else { return }
             switch state {
             case .ready:
-                self.publishDiscoveryStatus("正在查找 Mac")
+                self.publishDiscoveryStatus("正在查找电脑")
             case .failed(let error):
                 newBrowser.stateUpdateHandler = nil
                 newBrowser.browseResultsChangedHandler = nil
@@ -63,7 +63,8 @@ extension PadConnectionModel {
                 hostsByID[hostID] = DiscoveredHost(
                     endpoint: PeerNetworkTransport.reconnectEndpoint(result.endpoint),
                     name: name,
-                    hostID: hostID
+                    hostID: hostID,
+                    platform: RemoteHostPlatform(rawValue: txtRecord.dictionary["platform"] ?? "mac") ?? .mac
                 )
             }
             let hosts = hostsByID.values.sorted {
@@ -77,10 +78,10 @@ extension PadConnectionModel {
                 guard let self, let newBrowser, self.browser === newBrowser else { return }
                 if incompatibleHostCount > 0 {
                     self.discoveryStatus = hosts.isEmpty
-                        ? "发现不兼容的 Mac，请更新 Mac 客户端"
-                        : "部分 Mac 客户端版本不兼容"
+                        ? "发现不兼容的电脑，请更新电脑客户端"
+                        : "部分电脑客户端版本不兼容"
                 } else {
-                    self.discoveryStatus = hosts.isEmpty ? "正在查找 Mac" : "已发现 Mac"
+                    self.discoveryStatus = hosts.isEmpty ? "正在查找电脑" : "已发现电脑"
                 }
             }
         }

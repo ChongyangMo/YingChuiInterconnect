@@ -16,6 +16,7 @@ final class PadCursorModel {
     private var pendingSequence: UInt64 = 0
     private let overlays = NSHashTable<PadCursorOverlayView>.weakObjects()
     private var videoReady = false
+    private var embeddedInVideo = false
     var diagnostics = PadCursorDiagnostics()
     var onDiagnostic: ((String) -> Void)?
 
@@ -46,6 +47,7 @@ final class PadCursorModel {
         }
         captureBounds = state.captureBounds
         displays = state.displays
+        embeddedInVideo = state.embeddedInVideo == true
         // 系统确认之前保留本地位置；过期回执不能把鼠标拉回去。
         if pendingSequence == 0 || state.acknowledgedInput >= pendingSequence {
             position = state.position
@@ -106,11 +108,12 @@ final class PadCursorModel {
 
     var hasUnconfirmedInput: Bool { pendingSequence != 0 }
 
-    var shouldDisplay: Bool { streamID != nil && videoReady && visible }
+    var shouldDisplay: Bool { streamID != nil && videoReady && visible && !embeddedInVideo }
 
     func reset() {
         streamID = nil; position = nil; captureBounds = nil; shape = nil; image = nil
         displays = []; visible = false; pendingSequence = 0; videoReady = false
+        embeddedInVideo = false
         // 序号跨重连递增，旧流已经注入但尚未处理的事件不能确认新输入。
         render()
     }

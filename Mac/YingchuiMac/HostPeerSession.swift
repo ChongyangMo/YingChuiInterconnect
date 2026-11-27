@@ -23,7 +23,7 @@ final class HostPeerSession: @unchecked Sendable {
     var wireVersion = YingchuiService.protocolVersion
     var remoteButtonState = RemoteButtonState()
     var touchGestureID: UUID?
-    var touchScrollEndEvent: CGEvent?
+    var touchScrollEndEvents: [CGEvent] = []
     var touchClickSequence = MacTouchClickSequence()
 
     private let connection: NWConnection

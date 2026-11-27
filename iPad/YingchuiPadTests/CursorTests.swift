@@ -5,6 +5,30 @@ import YingchuiProtocol
 
 final class CursorTests: XCTestCase {
     @MainActor
+    func testVideoCursorNeverDrawsSecondOverlayEvenDuringLocalPrediction() throws {
+        let model = PadCursorModel(), stream = UUID(), source = Self.state()
+        let embedded = RemoteCursorState(position: source.position, captureBounds: source.captureBounds,
+            displays: source.displays, visible: false, acknowledgedInput: 0, shape: source.shape,
+            embeddedInVideo: true)
+        try model.configure(streamID: stream, state: embedded)
+        model.showVideo()
+        XCTAssertFalse(model.shouldDisplay)
+        let input = try XCTUnwrap(model.move(deltaX: 10, deltaY: 0))
+        XCTAssertTrue(model.hasUnconfirmedInput)
+        XCTAssertFalse(model.shouldDisplay, "本地预测不能重新画出视频中的第二个指针")
+        let confirmed = RemoteCursorState(position: input.position, captureBounds: source.captureBounds,
+            displays: source.displays, visible: false, acknowledgedInput: input.sequence, shape: nil,
+            embeddedInVideo: true)
+        try model.apply(confirmed, streamID: stream)
+        XCTAssertFalse(model.hasUnconfirmedInput)
+        XCTAssertFalse(model.shouldDisplay)
+        model.reset()
+        try model.configure(streamID: UUID(), state: source)
+        model.showVideo()
+        XCTAssertTrue(model.shouldDisplay, "重新连接分离光标主机后恢复独立显示")
+    }
+
+    @MainActor
     static func state(position: RemoteCursorPoint = .init(x: 100, y: 100), acknowledged: UInt64 = 0,
                       withShape: Bool = true) -> RemoteCursorState {
         let data = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 30)).pngData { context in

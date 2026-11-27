@@ -1,4 +1,5 @@
 import SwiftUI
+import YingchuiProtocol
 
 struct PadHostSidebar: View {
     let hosts: [DiscoveredHost]
@@ -51,7 +52,7 @@ struct PadHostSidebar: View {
         let selected = host.hostID == selectedHostID && !isSettingsSelected
         return Button { onConnect(host) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "macmini")
+                Image(systemName: host.platform.symbol)
                     .foregroundStyle(selected ? Color.accentColor : .secondary)
                     .accessibilityHidden(true)
                 Text(host.name)

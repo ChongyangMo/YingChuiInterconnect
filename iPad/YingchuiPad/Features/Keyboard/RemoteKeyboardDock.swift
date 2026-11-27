@@ -14,6 +14,10 @@ struct RemoteKeyboardDock: View {
                 key("Tab", .tab)
                 key("删除", .deleteBackward)
                 key("回车", .returnKey)
+                if model.hostCapabilities.platform == .windows {
+                    key("开始", .escape, modifiers: [.control])
+                    key("切换窗口", .tab, modifiers: [.option])
+                }
                 Divider()
                 key("全选", .letterA, modifiers: [.command])
                 key("复制", .letterC, modifiers: [.command])

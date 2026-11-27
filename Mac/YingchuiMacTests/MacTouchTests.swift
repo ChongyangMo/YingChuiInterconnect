@@ -4,6 +4,32 @@ import YingchuiProtocol
 @testable import YingchuiMac
 
 final class MacTouchTests: XCTestCase {
+    func testEdgeHoverCarriesOutwardMotionEvenWhenPointerIsAlreadyAtBoundary() throws {
+        let input = RemoteTouchInput(phase: .hover, x: 0, y: 0.5)
+        let bounds = CGRect(x: 0, y: 0, width: 1112, height: 834)
+        let fromMiddle = try XCTUnwrap(MacTouchEventFactory.events(for: input, bounds: bounds,
+            pointerPosition: CGPoint(x: 500, y: 417)).first)
+        XCTAssertEqual(fromMiddle.location, CGPoint(x: 0, y: 417))
+        XCTAssertEqual(fromMiddle.getDoubleValueField(.mouseEventDeltaX), -500)
+        let fromEdge = try XCTUnwrap(MacTouchEventFactory.events(for: input, bounds: bounds,
+            pointerPosition: CGPoint(x: 0, y: 417)).first)
+        XCTAssertEqual(fromEdge.getDoubleValueField(.mouseEventDeltaX), -1)
+        XCTAssertEqual(fromEdge.type, .mouseMoved)
+    }
+
+    func testContinuousScrollOnlyPositionsMouseAtBeginning() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 1112, height: 834)
+        let phases: [RemoteScrollPhase] = [.began, .changed, .ended, .momentumBegan, .momentumChanged, .momentumEnded]
+        for phase in phases {
+            let input = RemoteTouchInput(phase: .scroll, x: 0.25, y: 0.5, deltaX: 10, deltaY: 0, scrollPhase: phase)
+            let events = try MacTouchEventFactory.events(for: input, bounds: bounds)
+            var expected: [CGEventType] = phase == .began ? [.mouseMoved, .scrollWheel] : [.scrollWheel]
+            if !phase.isMomentum { expected.append(CGEventType(rawValue: 29)!) }
+            XCTAssertEqual(events.map(\.type), expected)
+            XCTAssertEqual(events.last?.location, CGPoint(x: 278, y: 417))
+        }
+    }
+
     func testScrollStagesUseNativeScrollAndMomentumFields() throws {
         let cases: [(RemoteScrollPhase, Int64, Int64)] = [
             (.began, 1, 0), (.changed, 2, 0), (.ended, 4, 0), (.cancelled, 8, 0),
@@ -12,12 +38,46 @@ final class MacTouchTests: XCTestCase {
         for (phase, scroll, momentum) in cases {
             let input = RemoteTouchInput(phase: .scroll, x: 0.5, y: 0.5, deltaX: 0, deltaY: 3, scrollPhase: phase)
             let event = try XCTUnwrap(MacTouchEventFactory.events(for: input,
-                bounds: CGRect(x: 0, y: 0, width: 100, height: 100)).last)
+                bounds: CGRect(x: 0, y: 0, width: 100, height: 100)).first { $0.type == .scrollWheel })
             XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventScrollPhase), scroll)
             XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventMomentumPhase), momentum)
             XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventIsContinuous), 1)
             XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), 3)
         }
+    }
+
+    func testContactScrollIncludesCompanionGestureWithSameTargetMovementAndTime() throws {
+        let cases: [(RemoteScrollPhase, Int64)] = [(.began, 1), (.changed, 2), (.ended, 4), (.cancelled, 8)]
+        for (phase, expectedPhase) in cases {
+            let terminal = phase.isTerminal
+            let input = RemoteTouchInput(phase: .scroll, x: 0.25, y: 0.5,
+                deltaX: terminal ? 0 : -30, deltaY: terminal ? 0 : 2, scrollPhase: phase)
+            let events = try MacTouchEventFactory.events(for: input,
+                bounds: CGRect(x: -1000, y: 200, width: 1000, height: 800))
+            let scroll = try XCTUnwrap(events.first { $0.type == .scrollWheel })
+            let gesture = try XCTUnwrap(events.last)
+            XCTAssertEqual(gesture.type.rawValue, 29)
+            XCTAssertEqual(gesture.getIntegerValueField(CGEventField(rawValue: 110)!), 6)
+            XCTAssertEqual(gesture.getDoubleValueField(CGEventField(rawValue: 116)!), terminal ? 0 : -30)
+            XCTAssertEqual(gesture.getDoubleValueField(CGEventField(rawValue: 119)!), terminal ? 0 : 2)
+            XCTAssertEqual(gesture.getIntegerValueField(CGEventField(rawValue: 132)!), expectedPhase)
+            XCTAssertEqual(gesture.location, CGPoint(x: -750, y: 600))
+            XCTAssertEqual(gesture.timestamp, scroll.timestamp)
+        }
+    }
+
+    func testDisconnectCancellationClosesBothScrollAndContactGestureWithoutMovingPointer() throws {
+        let cancellation = RemoteTouchInput(phase: .scroll, x: 0.5, y: 0.5,
+            deltaX: 0, deltaY: 0, scrollPhase: .cancelled)
+        let events = try MacTouchEventFactory.events(for: cancellation,
+            bounds: CGRect(x: 0, y: 0, width: 1112, height: 834))
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].type, .scrollWheel)
+        XCTAssertEqual(events[0].getIntegerValueField(.scrollWheelEventScrollPhase), 8)
+        XCTAssertEqual(events[1].type.rawValue, 29)
+        XCTAssertEqual(events[1].getIntegerValueField(CGEventField(rawValue: 132)!), 8)
+        XCTAssertEqual(events[1].getDoubleValueField(CGEventField(rawValue: 116)!), 0)
+        XCTAssertEqual(events[1].getDoubleValueField(CGEventField(rawValue: 119)!), 0)
     }
 
     func testHoverOnlyMovesPointerWithoutPressingAnyMouseButton() throws {

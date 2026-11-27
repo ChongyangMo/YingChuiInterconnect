@@ -32,6 +32,8 @@ public enum WireMessageKind: String, Codable, Sendable {
     case keyframeRequest
     case streamStats
     case heartbeat
+    case windowList
+    case windowMove
     case accountLink
     case error
 }
@@ -171,6 +173,18 @@ public struct WireMessage: Codable, Equatable, Sendable {
     public let cursorInput: RemoteCursorInput?
     public let minimumProtocolVersion: Int?
     public let videoCapabilities: [VideoDecodeCapability]?
+    public let hostPlatform: String?
+    public let supportsAudio: Bool?
+    public let supportsDisplayModes: Bool?
+    public let captureDisplays: [RemoteCaptureDisplay]?
+    public let captureDisplayID: String?
+    public let supportsWindowTransfer: Bool?
+    public let supportsAutomaticDesktopFit: Bool?
+    public let supportsDesktopResolution: Bool?
+    public let desktopWindows: [RemoteDesktopWindow]?
+    public let windowID: String?
+    public let automaticWindowLayout: Bool?
+    public let windowLayoutStatus: String?
 
     public init(
         version: Int = YingchuiService.protocolVersion,
@@ -225,7 +239,19 @@ public struct WireMessage: Codable, Equatable, Sendable {
         cursorState: RemoteCursorState? = nil,
         cursorInput: RemoteCursorInput? = nil,
         minimumProtocolVersion: Int? = nil,
-        videoCapabilities: [VideoDecodeCapability]? = nil
+        videoCapabilities: [VideoDecodeCapability]? = nil,
+        hostPlatform: String? = nil,
+        supportsAudio: Bool? = nil,
+        supportsDisplayModes: Bool? = nil,
+        captureDisplays: [RemoteCaptureDisplay]? = nil,
+        captureDisplayID: String? = nil,
+        supportsWindowTransfer: Bool? = nil,
+        supportsAutomaticDesktopFit: Bool? = nil,
+        supportsDesktopResolution: Bool? = nil,
+        desktopWindows: [RemoteDesktopWindow]? = nil,
+        windowID: String? = nil,
+        automaticWindowLayout: Bool? = nil,
+        windowLayoutStatus: String? = nil
     ) {
         self.version = version
         self.id = id
@@ -280,5 +306,17 @@ public struct WireMessage: Codable, Equatable, Sendable {
         self.cursorInput = cursorInput
         self.minimumProtocolVersion = minimumProtocolVersion
         self.videoCapabilities = videoCapabilities
+        self.hostPlatform = hostPlatform
+        self.supportsAudio = supportsAudio
+        self.supportsDisplayModes = supportsDisplayModes
+        self.captureDisplays = captureDisplays
+        self.captureDisplayID = captureDisplayID
+        self.supportsWindowTransfer = supportsWindowTransfer
+        self.supportsAutomaticDesktopFit = supportsAutomaticDesktopFit
+        self.supportsDesktopResolution = supportsDesktopResolution
+        self.desktopWindows = desktopWindows
+        self.windowID = windowID
+        self.automaticWindowLayout = automaticWindowLayout
+        self.windowLayoutStatus = windowLayoutStatus
     }
 }

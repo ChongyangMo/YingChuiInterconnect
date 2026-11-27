@@ -110,6 +110,8 @@ extension PadConnectionModel {
             handleHello(message)
         case .pairResult:
             handlePairResult(message)
+        case .windowList, .windowMove:
+            handleDesktopWindowReply(message)
         case .pong:
             handlePong(message)
         case .clipboardResult:

@@ -34,7 +34,7 @@ struct AccountConfiguration: Decodable {
     }
 
     func validate() throws {
-        guard baseURL.scheme == "https", baseURL.host == "chongyang.asia",
+        guard baseURL.scheme == "https", baseURL.host == "api.chongyang.asia",
               baseURL.user == nil, baseURL.password == nil,
               baseURL.query == nil, baseURL.fragment == nil,
               baseURL.port == nil,

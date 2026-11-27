@@ -26,9 +26,9 @@ extension PadConnectionModel {
         activeQuality = selectedQuality
         streamRequest = StreamRequest(
             quality: selectedQuality,
-            viewport: viewport,
+            viewport: desktopResolutionViewport,
             maximumFrameRate: maximumDisplayFrameRate,
-            displayMode: selectedDisplayMode,
+            displayMode: hostCapabilities.displayModes ? selectedDisplayMode : .mirror,
             displayPlacement: displayPlacement
         )
         previousStatistics = nil
@@ -82,10 +82,10 @@ extension PadConnectionModel {
 
     @MainActor
     func resolutionText(for quality: StreamQualityPreset) -> String? {
-        guard let resolutionViewport else { return nil }
+        guard let effectiveViewport = supportsDesktopResolution ? (selectedDesktopResolution ?? resolutionViewport) : resolutionViewport else { return nil }
         let dimensions = quality.dimensions(
-            nativeWidth: resolutionViewport.width,
-            nativeHeight: resolutionViewport.height
+            nativeWidth: effectiveViewport.width,
+            nativeHeight: effectiveViewport.height
         )
         return "\(dimensions.width)×\(dimensions.height)"
     }
@@ -96,7 +96,7 @@ extension PadConnectionModel {
         viewport = capabilities.viewport
         maximumDisplayFrameRate = capabilities.maximumFrameRate
         resolutionViewport = capabilities.viewport
-        let options = StreamQualityPreset.resolutionOptions(viewport: capabilities.viewport)
+        let options = StreamQualityPreset.resolutionOptions(viewport: supportsDesktopResolution ? (selectedDesktopResolution ?? capabilities.viewport) : capabilities.viewport)
         resolutionOptions = options
         guard !options.contains(selectedQuality), let highestResolution = options.last else { return }
         selectedQuality = highestResolution
@@ -106,9 +106,9 @@ extension PadConnectionModel {
     func scheduleStreamReconfiguration(quality: StreamQualityPreset, status: String, force: Bool = false) {
         let nextRequest = StreamRequest(
             quality: quality,
-            viewport: viewport,
+            viewport: desktopResolutionViewport,
             maximumFrameRate: maximumDisplayFrameRate,
-            displayMode: selectedDisplayMode,
+            displayMode: hostCapabilities.displayModes ? selectedDisplayMode : .mirror,
             displayPlacement: displayPlacement
         )
         guard force || nextRequest != streamRequest else { return }
@@ -197,6 +197,8 @@ extension PadConnectionModel {
     ) {
         guard wantsStreaming, connection === activeConnection else { return }
         let requestID = UUID()
+        let requestedDisplayID = captureDisplaySelection.value
+        requestedCaptureDisplayID.set(requestedDisplayID)
         videoRequestID.set(requestID)
         let startup = StreamStartupTrace(requestID: requestID, log: eventLog)
         videoStartupTrace.set(startup)
@@ -214,10 +216,10 @@ extension PadConnectionModel {
         let deadline = DispatchWorkItem { [weak self] in
             guard let self, self.wantsStreaming, self.videoRequestID.value == requestID,
                   self.videoConfigurationPending else { return }
-            self.finishStreamingFailure("Mac 应用显示配置超时")
+            self.finishStreamingFailure("主机应用显示配置超时")
         }
         videoConfigurationDeadline = deadline
-        networkQueue.asyncAfter(deadline: .now() + .seconds(12), execute: deadline)
+        networkQueue.asyncAfter(deadline: .now() + .seconds((supportsDesktopResolution || captureDisplaySelection.value == PadCaptureDisplayChoice.automaticID) ? 45 : 12), execute: deadline)
         eventLog.record(
             "发送视频请求：视口 \(request.viewport.width)×\(request.viewport.height)，编码 \(request.dimensions.width)×\(request.dimensions.height)，端口 \(port)，\(request.frameRate) fps，\(request.bitRate) bps"
         )
@@ -239,7 +241,8 @@ extension PadConnectionModel {
                 displayMode: request.displayMode,
                 displayPlacement: request.displayPlacement,
                 supportsCursor: true,
-                videoCapabilities: offers
+                videoCapabilities: offers,
+                captureDisplayID: requestedDisplayID
             )
         videoReceiver.prepareForConfiguration { [weak self] in
             guard let self else { return }

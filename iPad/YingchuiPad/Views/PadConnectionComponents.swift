@@ -130,7 +130,7 @@ struct PadVideoPanel: View {
                     }
                     .overlay {
                         if controlMode == .touch && model.isPaired && !model.supportsDirectTouch {
-                            Text("请更新 Mac 以使用触摸控制").font(.callout)
+                            Text("请更新电脑端以使用触摸控制").font(.callout)
                                 .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }

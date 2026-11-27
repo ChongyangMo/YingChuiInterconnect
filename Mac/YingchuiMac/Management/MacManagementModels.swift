@@ -36,7 +36,7 @@ struct MacManagementConfiguration: Decodable, Sendable {
     }
 
     func validate() throws {
-        guard baseURL.scheme == "https", baseURL.host == "chongyang.asia", baseURL.port == nil,
+        guard baseURL.scheme == "https", baseURL.host == "api.chongyang.asia", baseURL.port == nil,
               baseURL.user == nil, baseURL.password == nil, baseURL.query == nil, baseURL.fragment == nil,
               ["", "/"].contains(baseURL.path), contractVersion == "mac-management-v1" else {
             throw MacManagementError.configuration

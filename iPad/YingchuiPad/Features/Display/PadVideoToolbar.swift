@@ -22,7 +22,7 @@ struct PadVideoToolbar: View {
     }
 
     private var title: some View {
-        Label("Mac 屏幕", systemImage: model.isStreaming ? "play.display" : "display")
+        Label("电脑屏幕", systemImage: model.isStreaming ? "play.display" : "display")
             .font(.headline)
             .fixedSize()
     }

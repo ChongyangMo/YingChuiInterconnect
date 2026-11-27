@@ -6,11 +6,13 @@ struct DirectTouchSurface: UIViewRepresentable {
     let aspectRatio: Double?
     let streamID: UUID?
     let enabled: Bool
+    var allowsLeftEdgeReveal = true
     let onSend: (RemoteTouchInput) -> Void
 
     func makeUIView(context: Context) -> DirectTouchView { DirectTouchView() }
     func updateUIView(_ view: DirectTouchView, context: Context) {
-        view.configure(aspectRatio: aspectRatio, streamID: streamID, enabled: enabled, onSend: onSend)
+        view.configure(aspectRatio: aspectRatio, streamID: streamID, enabled: enabled,
+                       allowsLeftEdgeReveal: allowsLeftEdgeReveal, onSend: onSend)
     }
     static func dismantleUIView(_ view: DirectTouchView, coordinator: Void) { view.cancelInteraction() }
 }
@@ -20,10 +22,16 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     private var streamID: UUID?
     private var dragSuppressed = false
     private var scrollAnchor: CGPoint?
-    private var fingerScrollSuppressed = false
+    private lazy var fingerPan = DirectTouchFingerPan(interaction: interaction)
+    private var tapUsesFinger = true
     private var scrollTicker: DirectTouchScrollTicker?
     private weak var latestTouch: UITouch?
     private var suppressBrakingTap = false
+    private weak var fingerRecognizer: UIPanGestureRecognizer?
+    private var fingerOrigin = DirectTouchPanOrigin()
+    private weak var fingerTouch: UITouch?
+    private var fingerTouchStartTimestamp: TimeInterval?
+    private var tapOrigin: CGPoint?
     // 预览中的双指手势交给父级缩放容器；全屏仍保留远程滚动。
     var previewNavigation = false {
         didSet {
@@ -33,8 +41,8 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
                 }
             }
             accessibilityHint = previewNavigation
-                ? "点按点击，单指滑动滚动，长按悬停或移动拖拽，双指轻点右键，双指缩放或移动预览"
-                : "点按或双击，单指滑动滚动，长按悬停或移动拖拽，双指轻点右键"
+                ? "点按点击，单指滑动滚动，左边缘中部点按或右滑唤出应用栏，长按拖拽，双指轻点右键，双指缩放或移动预览"
+                : "点按或双击，单指滑动滚动，左边缘中部点按或右滑唤出应用栏，长按悬停或拖拽，双指轻点右键"
         }
     }
 
@@ -44,7 +52,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         isMultipleTouchEnabled = true
         isAccessibilityElement = true
         accessibilityLabel = "远程触摸屏"
-        accessibilityHint = "点按或双击，单指滑动滚动，长按悬停或移动拖拽，双指轻点右键"
+        accessibilityHint = "点按或双击，单指滑动滚动，左边缘中部点按或右滑唤出应用栏，长按悬停或拖拽，双指轻点右键"
         installRecognizers()
         scrollTicker = DirectTouchScrollTicker(session: interaction.fingerScroll)
         NotificationCenter.default.addObserver(self, selector: #selector(cancelInteraction),
@@ -54,10 +62,13 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("不支持从编码器创建触摸控制视图") }
 
-    func configure(aspectRatio: Double?, streamID: UUID?, enabled: Bool, onSend: @escaping (RemoteTouchInput) -> Void) {
-        if self.streamID != streamID || interaction.aspectRatio != aspectRatio || !enabled { cancelInteraction() }
+    func configure(aspectRatio: Double?, streamID: UUID?, enabled: Bool, allowsLeftEdgeReveal: Bool = true,
+                   onSend: @escaping (RemoteTouchInput) -> Void) {
+        if self.streamID != streamID || interaction.aspectRatio != aspectRatio || !enabled
+            || interaction.allowsLeftEdgeReveal != allowsLeftEdgeReveal { cancelInteraction() }
         self.streamID = streamID
         interaction.aspectRatio = aspectRatio
+        interaction.allowsLeftEdgeReveal = allowsLeftEdgeReveal
         interaction.onSend = onSend
         isUserInteractionEnabled = enabled
     }
@@ -83,6 +94,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         drag.maximumNumberOfTouches = 1
         drag.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         let fingerScroll = UIPanGestureRecognizer(target: self, action: #selector(fingerScrolled(_:)))
+        fingerRecognizer = fingerScroll
         fingerScroll.maximumNumberOfTouches = 1
         fingerScroll.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
@@ -106,7 +118,14 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        if recognizer.state == .ended, !suppressBrakingTap { interaction.tap(at: recognizer.location(in: self)) }
+        if recognizer.state == .ended {
+            let point = recognizer.location(in: self)
+            let target = tapOrigin.flatMap {
+                interaction.allowsLeftEdgeReveal && DirectTouchEdgeGesture.containsTap($0, size: bounds.size, aspectRatio: interaction.aspectRatio) ? $0 : nil
+            } ?? point
+            fingerPan.tap(at: target, isFinger: tapUsesFinger, braking: suppressBrakingTap)
+            tapOrigin = nil
+        }
     }
     @objc private func rightTapped(_ recognizer: UITapGestureRecognizer) {
         if recognizer.state == .ended { interaction.tap(at: recognizer.location(in: self), right: true) }
@@ -147,37 +166,33 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         }
     }
     @objc private func fingerScrolled(_ recognizer: UIPanGestureRecognizer) {
+        let point = fingerTouch?.location(in: self) ?? recognizer.location(in: self)
+        let translation = fingerOrigin.translation(to: point)
         switch recognizer.state {
         case .began:
-            fingerScrollSuppressed = false
-            let point = recognizer.location(in: self)
-            let translation = recognizer.translation(in: self)
-            interaction.beginFingerScroll(at: CGPoint(x: point.x - translation.x, y: point.y - translation.y))
+            guard let start = fingerOrigin.start, let translation else { return }
+            fingerPan.begin(at: start, translation: translation)
         case .changed:
-            if recognizer.numberOfTouches != 1 {
-                interaction.cancelFingerScroll()
-                fingerScrollSuppressed = true
-            }
+            if recognizer.numberOfTouches == 1, let translation { fingerPan.update(translation: translation) }
+            else { fingerPan.cancel(); fingerOrigin.clear(); fingerTouch = nil }
         case .ended:
-            interaction.moveFingerScroll(by: recognizer.translation(in: self))
-            interaction.fingerScroll.end(velocity: recognizer.velocity(in: self),
-                                         allowsMomentum: !UIAccessibility.isReduceMotionEnabled)
-            fingerScrollSuppressed = true
-            return
+            if let translation {
+                fingerPan.end(translation: translation, velocity: recognizer.velocity(in: self),
+                              allowsMomentum: !UIAccessibility.isReduceMotionEnabled)
+            }
+            fingerOrigin.clear()
+            fingerTouch = nil
         case .cancelled, .failed:
-            interaction.cancelFingerScroll()
-            fingerScrollSuppressed = true
-            return
-        default: return
+            fingerPan.cancel()
+            fingerOrigin.clear()
+            fingerTouch = nil
+        default: break
         }
-        if !fingerScrollSuppressed { interaction.moveFingerScroll(by: recognizer.translation(in: self)) }
-        recognizer.setTranslation(.zero, in: self)
     }
     @objc private func scrolled(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            interaction.cancelFingerScroll()
-            fingerScrollSuppressed = true
+            fingerPan.cancel()
             interaction.endHold()
             interaction.endHover()
             scrollAnchor = recognizer.location(in: self)
@@ -194,8 +209,10 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     }
     @objc func cancelInteraction() {
         scrollAnchor = nil
-        fingerScrollSuppressed = true
-        interaction.cancelFingerScroll()
+        fingerOrigin.clear()
+        fingerTouch = nil
+        tapOrigin = nil
+        fingerPan.cancel()
         dragSuppressed = true
         interaction.endHold()
         interaction.endHover()
@@ -210,6 +227,20 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
+        if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTouchesRequired == 1 {
+            tapUsesFinger = touch.type == .direct
+            tapOrigin = touch.location(in: self)
+        }
+        if gestureRecognizer === fingerRecognizer, touch.type == .direct {
+            // 点按结束时 pan 可能直接 failed，不会进入目标回调；新触点必须主动替换旧起点。
+            let reusedTouch = fingerTouch === touch && fingerTouchStartTimestamp != touch.timestamp
+            let previousEnded = fingerTouch?.phase == .ended || fingerTouch?.phase == .cancelled
+            if gestureRecognizer.numberOfTouches == 0 || fingerTouch == nil || previousEnded || reusedTouch {
+                fingerTouch = touch
+                fingerTouchStartTimestamp = touch.timestamp
+                fingerOrigin.begin(at: touch.location(in: self))
+            }
+        }
         if latestTouch !== touch {
             latestTouch = touch
             suppressBrakingTap = interaction.fingerScroll.isDecelerating

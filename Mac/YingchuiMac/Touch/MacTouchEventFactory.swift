@@ -10,7 +10,8 @@ enum MacTouchEventFactory {
                        y: min(bounds.maxY - 1, bounds.minY + input.y * bounds.height))
     }
 
-    static func events(for input: RemoteTouchInput, bounds: CGRect, clickCount: Int = 1) throws -> [CGEvent] {
+    static func events(for input: RemoteTouchInput, bounds: CGRect, clickCount: Int = 1,
+                       pointerPosition: CGPoint? = nil) throws -> [CGEvent] {
         let point = try position(for: input, bounds: bounds)
         func mouse(_ type: CGEventType, button: CGMouseButton = .left) throws -> CGEvent {
             guard let event = CGEvent(mouseEventSource: nil, mouseType: type,
@@ -22,6 +23,11 @@ enum MacTouchEventFactory {
         case .hover:
             let event = try mouse(.mouseMoved)
             event.setIntegerValueField(.mouseEventClickState, value: 0)
+            if input.x == 0 {
+                // 台前调度需要向屏幕边缘的运动，单纯零位移定位可能不触发边缘行为。
+                let delta = pointerPosition.map { point.x - $0.x } ?? -1
+                event.setDoubleValueField(.mouseEventDeltaX, value: min(-1, delta))
+            }
             return [event]
         case .tap:
             return try [mouse(.mouseMoved), mouse(.leftMouseDown), mouse(.leftMouseUp)]
@@ -54,7 +60,16 @@ enum MacTouchEventFactory {
                 event.setIntegerValueField(.scrollWheelEventScrollPhase, value: scroll)
                 event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
             }
-            return try [mouse(.mouseMoved), event]
+            var events = [event]
+            if let phase = input.scrollPhase,
+               let gesture = try MacTouchScrollGesture.event(for: event, phase: phase) {
+                events.append(gesture)
+            }
+            // 开始时定位一次；持续滚动沿用已锁定目标，避免每帧重复触发鼠标悬停。
+            if input.scrollPhase == nil || input.scrollPhase == .began {
+                events.insert(try mouse(.mouseMoved), at: 0)
+            }
+            return events
         }
     }
 

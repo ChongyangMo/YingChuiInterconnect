@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class AccountContractTests: XCTestCase {
-    private let configuration = AccountConfiguration(baseURL: URL(string: "https://chongyang.asia")!,
+    private let configuration = AccountConfiguration(baseURL: URL(string: "https://api.chongyang.asia")!,
         clientID: "com.yingchui.interconnect.pad", contractVersion: "auth-v1.0.0")
 
     func testContractUsesExactCodePathAndPurpose() async throws {
@@ -12,7 +12,7 @@ final class AccountContractTests: XCTestCase {
         let receipt = try await service.sendEmailCode(email: "unit@example.com")
         let requests = await transport.requests
         let request = try XCTUnwrap(requests.first)
-        XCTAssertEqual(request.url?.absoluteString, "https://chongyang.asia/api/auth/v1/email/code")
+        XCTAssertEqual(request.url?.absoluteString, "https://api.chongyang.asia/api/auth/v1/email/code")
         XCTAssertEqual(request.httpMethod, "POST")
         let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
         XCTAssertEqual(body, ["email": "unit@example.com", "purpose": "login"])
@@ -69,7 +69,7 @@ final class AccountContractTests: XCTestCase {
     }
 
     func testSecureConfigurationIsRequired() {
-        for url in ["http://chongyang.asia", "https://localhost", "https://chongyang.asia?token=example", "https://other.example"] {
+        for url in ["http://api.chongyang.asia", "https://localhost", "https://api.chongyang.asia?token=example", "https://other.example"] {
             XCTAssertThrowsError(try AccountConfiguration(baseURL: URL(string: url)!,
                 clientID: configuration.clientID, contractVersion: configuration.contractVersion).validate())
         }

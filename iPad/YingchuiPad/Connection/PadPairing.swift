@@ -93,19 +93,19 @@ extension PadConnectionModel {
 
     func handleHello(_ message: WireMessage) {
         guard message.id == pendingHelloID else {
-            failTrust("Mac 返回了未请求的身份确认，已拒绝连接")
+            failTrust("主机返回了未请求的身份确认，已拒绝连接")
             return
         }
         pendingHelloID = nil
         cancelConnectionDeadline()
         guard let connectedHostKey, message.hostID == connectedHostKey else {
-            failTrust("Mac 身份与局域网广播不一致，已拒绝连接")
+            failTrust("主机身份与局域网广播不一致，已拒绝连接")
             return
         }
         if message.accepted == true {
             guard let credential = trustStore.credential(for: connectedHostKey) ?? pendingLegacyCredential,
                   credential.certificateFingerprint == pendingCertificateFingerprint else {
-                failTrust("Mac 未通过已保存的证书与令牌验证，已拒绝连接")
+                failTrust("主机未通过已保存的证书与令牌验证，已拒绝连接")
                 return
             }
             if trustStore.credential(for: connectedHostKey) == nil {
@@ -130,8 +130,15 @@ extension PadConnectionModel {
             self.isPairing = false
             self.supportsDirectTouch = message.supportsTouch == true
             self.supportsTouchHover = message.supportsTouchHover == true
+            self.hostCapabilities = RemoteHostCapabilities(platform: message.hostPlatform,
+                audio: message.supportsAudio, displayModes: message.supportsDisplayModes)
+            self.supportsAutomaticDesktopFit = message.supportsAutomaticDesktopFit == true
+            self.acceptCaptureDisplays(message.captureDisplays ?? [], confirmedID: message.captureDisplayID, selectConfirmed: true)
+            self.supportsWindowTransfer = message.supportsWindowTransfer == true
+            self.supportsDesktopResolution = message.supportsDesktopResolution == true
+            self.automaticWindowLayout = message.automaticWindowLayout == true
             self.isPaired = message.accepted == true
-            self.pairingMessage = self.isPaired ? "可信设备已自动配对" : "请输入 Mac 上显示的六位配对码"
+            self.pairingMessage = self.isPaired ? "可信设备已自动配对" : "请输入 电脑上显示的六位配对码"
             self.statusText = self.isPaired ? "控制通道已就绪" : "等待配对"
             self.canResetCurrentHostTrust = hasTrust
             if self.isPaired { self.rememberConnectedHost() }
@@ -145,7 +152,7 @@ extension PadConnectionModel {
     func handlePairResult(_ message: WireMessage) {
         if message.detail != "trust_revoked" || message.accepted == true {
             guard pendingPairRequestID == message.id else {
-                failTrust("Mac 返回了未请求的配对结果，已拒绝建立信任")
+                failTrust("主机返回了未请求的配对结果，已拒绝建立信任")
                 return
             }
             pendingPairRequestID = nil
@@ -186,9 +193,9 @@ extension PadConnectionModel {
         let failureText: String
         switch message.detail {
         case "pairing_rate_limited": failureText = "配对尝试过于频繁，请一分钟后重试"
-        case "pairing_code_expired": failureText = "配对码已过期，请查看 Mac 上的新配对码"
-        case "credential_store_failed": failureText = "Mac 无法保存配对凭据，请检查钥匙串后重试"
-        case "trust_revoked": failureText = "Mac 已撤销配对，请重新配对"
+        case "pairing_code_expired": failureText = "配对码已过期，请查看 电脑上的新配对码"
+        case "credential_store_failed": failureText = "主机无法保存配对凭据，请检查钥匙串后重试"
+        case "trust_revoked": failureText = "主机已撤销配对，请重新配对"
         default: failureText = "配对码不正确，请重试"
         }
         let hasTrust = trustStore.credential(for: connectedHostKey) != nil
@@ -197,7 +204,14 @@ extension PadConnectionModel {
             guard let self, self.connectionEpoch.value == epoch else { return }
             self.isPairing = false
             self.isPaired = message.accepted == true
-            self.pairingMessage = self.isPaired ? "配对成功，可以控制 Mac" : failureText
+            self.pairingMessage = self.isPaired ? "配对成功，可以控制电脑" : failureText
+            if self.isPaired {
+                self.supportsAutomaticDesktopFit = message.supportsAutomaticDesktopFit == true
+                self.acceptCaptureDisplays(message.captureDisplays ?? [], confirmedID: message.captureDisplayID, selectConfirmed: true)
+                self.supportsWindowTransfer = message.supportsWindowTransfer == true
+                self.supportsDesktopResolution = message.supportsDesktopResolution == true
+                self.automaticWindowLayout = message.automaticWindowLayout == true
+            }
             self.statusText = self.pairingMessage
             self.canResetCurrentHostTrust = hasTrust
             if self.isPaired { self.rememberConnectedHost() }

@@ -7,7 +7,7 @@ enum MacUpdateSourcePolicy {
     }
 
     static func fixedFeed(releaseID: String) -> URL {
-        URL(string: "https://chongyang.asia/updates/yingchui/mac/\(architecture)/releases/\(releaseID)/appcast.xml")!
+        URL(string: "https://api.chongyang.asia/updates/yingchui/mac/\(architecture)/releases/\(releaseID)/appcast.xml")!
     }
 
     static var architecture: String {
@@ -21,7 +21,7 @@ enum MacUpdateSourcePolicy {
     }
 
     static func validateArtifact(_ url: URL?, build: String, size: UInt64) throws {
-        guard let url, url.scheme == "https", url.host == "chongyang.asia", url.port == nil,
+        guard let url, url.scheme == "https", url.host == "api.chongyang.asia", url.port == nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               ["zip", "dmg"].contains(url.pathExtension.lowercased()),
               MacBuildNumber.isValid(build), size > 0, size <= 256 * 1024 * 1024 else {

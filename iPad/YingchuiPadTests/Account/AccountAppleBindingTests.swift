@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class AccountAppleBindingTests: XCTestCase {
     private var configuration: AccountConfiguration {
-        .init(baseURL: URL(string: "https://chongyang.asia")!, clientID: AccountConfiguration.defaultClientID,
+        .init(baseURL: URL(string: "https://api.chongyang.asia")!, clientID: AccountConfiguration.defaultClientID,
               contractVersion: "auth-v1.0.0")
     }
     private var challenge: AppleAccountChallenge {

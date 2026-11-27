@@ -17,8 +17,8 @@ final class FingerScrollTests: XCTestCase {
         interaction.tap(at: CGPoint(x: 50, y: 50))
         interaction.endFingerScroll()
         interaction.moveFingerScroll(by: CGPoint(x: 0, y: 10))
-        XCTAssertEqual(events.map(\.scrollPhase), [.began, .changed, .changed, .ended])
-        XCTAssertEqual(events.map(\.deltaY), [0, 15, 7, 0])
+        XCTAssertEqual(events.map(\.scrollPhase), [.began, .changed, .ended])
+        XCTAssertEqual(events.map(\.deltaY), [15, 7, 0])
         XCTAssertTrue(events.allSatisfy { $0.phase == .scroll })
         XCTAssertTrue(events.allSatisfy { $0.x == 0.25 && $0.y == 0.5 && $0.gestureID == nil })
     }
@@ -53,7 +53,7 @@ final class FingerScrollTests: XCTestCase {
         view.interaction.moveFingerScroll(by: CGPoint(x: 0, y: 10))
         view.configure(aspectRatio: 1, streamID: UUID(), enabled: true) { next.append($0) }
         view.interaction.moveFingerScroll(by: CGPoint(x: 0, y: 10))
-        XCTAssertEqual(old.map(\.scrollPhase), [.began, .changed, .cancelled])
+        XCTAssertEqual(old.map(\.scrollPhase), [.began, .cancelled])
         XCTAssertTrue(next.isEmpty)
         let pans = (view.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
         XCTAssertEqual(pans.filter { $0.maximumNumberOfTouches == 1 && $0.allowedTouchTypes == [NSNumber(value: UITouch.TouchType.direct.rawValue)] }.count, 1)

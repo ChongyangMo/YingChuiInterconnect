@@ -1,0 +1,86 @@
+[
+  {
+    "path": "host/capture.cpp",
+    "sha256": "373936c1dae87691832ea090308c5b0c84cbfecc4b0bd276c1fdcf628588c953"
+  },
+  {
+    "path": "host/capture.h",
+    "sha256": "0c2b907d1fa746248364230048ba00e4e0cc0b8327d782aa3fad214c29392f82"
+  },
+  {
+    "path": "host/capture_gpu.cpp",
+    "sha256": "ddab34db7dff440dbc6b99150d0b72bd370160a19185b3e3b8cbc5a23574d291"
+  },
+  {
+    "path": "host/capture_gpu.h",
+    "sha256": "6df65dec3225e28688aaf8ccb123e5a58c2d7235daaa79acb781c4184aade5fc"
+  },
+  {
+    "path": "host/capture_diag.cpp",
+    "sha256": "1888929501bf45f39ddb4a4adbc7eed90596e43146c312af97b4cf0199d67b79"
+  },
+  {
+    "path": "host/capture_diag.h",
+    "sha256": "d2aceee5b629fd4cfe82bfd9710199d78dc93e86baa8aca77da78a681bb342eb"
+  },
+  {
+    "path": "host/encoder.cpp",
+    "sha256": "83fb0c6b62f290ec6e22d692e4ffde8b5170dba2baaf8774ef869c3ec47e0963"
+  },
+  {
+    "path": "host/encoder.h",
+    "sha256": "a0edaec095977ed9faf7a1e05d508b1fde92d77439c82b4e91af47e235b66820"
+  },
+  {
+    "path": "host/encoder_gpu_software.cpp",
+    "sha256": "91faa477c597a0ea9fc4373d0d8f22c0afc60b7c1b89d736b2e24d16dd3459e3"
+  },
+  {
+    "path": "host/encoder_gpu_software.h",
+    "sha256": "ec32fb9d12482da341830818051c1b85cc5763f090ea1f8408b35b46c0027bfd"
+  },
+  {
+    "path": "host/encoder_hw.cpp",
+    "sha256": "389d522ce1990f547321bb1de97e4f71f48952e4fbb95c484086f775e49fa269"
+  },
+  {
+    "path": "host/encoder_hw.h",
+    "sha256": "5292f2894fc0a76ab4cd2913d9da1f7c367c24e5e102aceb443a52e6bd4850ab"
+  },
+  {
+    "path": "host/encoder_hw_select.cpp",
+    "sha256": "f10efdd7071558d6ac4fbef69b33885dbc5687e26384fec12debdebb0d8b1965"
+  },
+  {
+    "path": "host/encoder_hw_output.cpp",
+    "sha256": "f160010e3842849046d25adf4ff72a077a49a8c1f7c8ad9974cdcae7bf6b0178"
+  },
+  {
+    "path": "host/gpu_convert.cpp",
+    "sha256": "beb2006448b4f9b12c49641cb54b3ff9a5734b0fab1429c9116ddceeb8b7d4f3"
+  },
+  {
+    "path": "host/gpu_convert.h",
+    "sha256": "d50fab1dad0589dece33e3426c6d36c69d7b9f7b7f6372d073a7734ba8dc7580"
+  },
+  {
+    "path": "host/stream.cpp",
+    "sha256": "70cd667beb3110ebfc0590805fe51e3dee8b64f1cdfe81482616a5f84de65867"
+  },
+  {
+    "path": "host/stream.h",
+    "sha256": "f51a4ff0102bc475ec85c47f7cadc44555439d6055a44760766981e5c446eb83"
+  },
+  {
+    "path": "host/config.h",
+    "sha256": "467882d104510cd185b230f798d8c6ea8adef877ec9f58867363cc55a5d642c3"
+  },
+  {
+    "path": "src/common.h",
+    "sha256": "da3ed3f08ff1ffdfd8a21219ee113a2f7859cd7ffe683c287cc7a7b781c9bb98"
+  },
+  {
+    "path": "shared/telemetry.h",
+    "sha256": "eb9a0ba5b0467d72602f07ab2fabe06c51f2bc1cb71383a402433c4799883f5a"
+  }
+]

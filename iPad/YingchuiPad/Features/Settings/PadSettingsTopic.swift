@@ -29,7 +29,7 @@ enum PadSettingsTopic: String, Identifiable {
     var explanation: String {
         switch self {
         case .controlMode:
-            "触摸：点按点击，单指滑动滚动；长按约半秒后移动可拖拽、选择文字，不动可悬停，双指轻点右键。预览时双指缩放或移动画面。鼠标键盘：单指移动指针，长按后拖动，双指滚动。"
+            "触摸：点按点击，单指滑动滚动；左边缘中部点按或右滑可唤出台前调度应用栏。长按约半秒后移动可拖拽、选择文字，不动可悬停，双指轻点右键。预览时双指缩放或移动画面。鼠标键盘：单指移动指针，长按后拖动，双指滚动。"
         case .developerMode:
             "显示连接延迟、视频统计和排查工具。日常使用无需开启，打开也不会提升画质或速度。"
         case .networkRTT:

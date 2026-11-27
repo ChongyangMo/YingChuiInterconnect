@@ -5,7 +5,7 @@ struct PadDisplayModeMenu: View {
     @ObservedObject var model: PadConnectionModel
 
     var body: some View {
-        Menu {
+        if model.hostCapabilities.displayModes { Menu {
             ForEach([RemoteDisplayMode.mirror, .extended], id: \.self) { mode in
                 Button { model.selectDisplayMode(mode) } label: {
                     if model.selectedDisplayMode == mode {
@@ -34,5 +34,6 @@ struct PadDisplayModeMenu: View {
         }
         .frame(minHeight: 44)
         .accessibilityLabel("显示模式：\(model.displayModeTitle)")
+        }
     }
 }

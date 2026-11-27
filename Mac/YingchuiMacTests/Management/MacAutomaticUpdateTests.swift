@@ -31,7 +31,7 @@ final class MacAutomaticUpdateTests: XCTestCase {
         let digest = String(repeating: "a", count: 64)
         return .init(release: .init(release_id: digest, app_version: "1.1.0", app_build: "999",
                                    appcast_url: MacUpdateSourcePolicy.fixedFeed(releaseID: digest)),
-                     artifactURL: URL(string: "https://chongyang.asia/updates/yingchui/mac/artifacts/\(digest)/app.zip")!, size: 1234)
+                     artifactURL: URL(string: "https://api.chongyang.asia/updates/yingchui/mac/artifacts/\(digest)/app.zip")!, size: 1234)
     }
     private var feed: String {
         """
@@ -52,7 +52,7 @@ final class MacAutomaticUpdateTests: XCTestCase {
 
     func testUnifiedFeedUsesActualArchitectureAndOSWithoutAccountOrChannel() throws {
         for channel in [MacReleaseChannel.stable, .beta, .unified] {
-            let config = MacManagementConfiguration(baseURL: URL(string: "https://chongyang.asia")!,
+            let config = MacManagementConfiguration(baseURL: URL(string: "https://api.chongyang.asia")!,
                 contractVersion: "mac-management-v1", channel: channel, useSystemProxy: false)
             XCTAssertEqual(config.feedURL.path, "/updates/yingchui/mac/\(MacUpdateSourcePolicy.architecture)/\(MacUpdateSourcePolicy.osVersion)/appcast.xml")
         }

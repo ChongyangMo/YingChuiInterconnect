@@ -34,13 +34,14 @@ struct PadVideoInteractionSurface: View {
         if mode == .touch {
             let streamID = model.activeStreamID
             DirectTouchSurface(aspectRatio: model.videoAspectRatio, streamID: streamID,
-                enabled: model.isPaired && model.videoIsPlaying && !model.displayModeChanging && model.supportsDirectTouch
+                enabled: model.isPaired && model.videoIsPlaying && !model.displayModeChanging && model.supportsDirectTouch,
+                allowsLeftEdgeReveal: model.hostCapabilities.stageManager
             ) { touch in
                 if let streamID { model.sendTouch(touch, streamID: streamID) }
             }
             .overlay {
                 if model.isPaired && !model.supportsDirectTouch {
-                    Text("请更新 Mac 以使用触摸控制").font(.callout)
+                    Text("请更新电脑端以使用触摸控制").font(.callout)
                         .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
@@ -62,9 +63,9 @@ extension PadConnectionModel {
     @MainActor
     func sendTouch(_ touch: RemoteTouchInput, streamID: UUID) {
         guard isPaired, activeStreamID == streamID else { return }
-        guard supportsDirectTouch else { statusText = "请更新 Mac 以使用触摸控制"; return }
+        guard supportsDirectTouch else { statusText = "请更新电脑端以使用触摸控制"; return }
         guard touch.phase != .hover || supportsTouchHover else {
-            statusText = "请更新 Mac 以使用触摸悬停"
+            statusText = "请更新电脑端以使用触摸悬停"
             return
         }
         do { try touch.validate() }

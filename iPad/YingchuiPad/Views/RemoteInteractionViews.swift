@@ -73,6 +73,7 @@ struct FullScreenVideoView: View {
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
+        .defersSystemGestures(on: .horizontal)
     }
 
     private func updateViewport(_ size: CGSize, nativeScale: CGFloat) {

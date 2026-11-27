@@ -1,5 +1,5 @@
 {
-  "baseURL": "https://chongyang.asia",
+  "baseURL": "https://api.chongyang.asia",
   "clientID": "com.yingchui.interconnect.pad",
   "contractVersion": "auth-v1.0.0",
   "appleEnabled": false,

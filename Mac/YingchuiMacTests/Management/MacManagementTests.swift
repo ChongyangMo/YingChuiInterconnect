@@ -21,7 +21,7 @@ private actor ManagementServiceDouble: MacManagementService {
 @MainActor
 final class MacManagementTests: XCTestCase {
     private var configuration: MacManagementConfiguration {
-        .init(baseURL: URL(string: "https://chongyang.asia")!, contractVersion: "mac-management-v1", channel: .stable, useSystemProxy: false)
+        .init(baseURL: URL(string: "https://api.chongyang.asia")!, contractVersion: "mac-management-v1", channel: .stable, useSystemProxy: false)
     }
     private var payload: MacHeartbeat {
         .init(installation_id: UUID().uuidString, app_version: "1.0", app_build: "2", os_version: "15.0.0",
@@ -34,7 +34,7 @@ final class MacManagementTests: XCTestCase {
         _ = try await api.heartbeat(payload, token: "unit-only")
         let requests = await transport.requests
         let request = try XCTUnwrap(requests.first)
-        XCTAssertEqual(request.url?.absoluteString, "https://chongyang.asia/api/yingchui/v1/mac/heartbeat")
+        XCTAssertEqual(request.url?.absoluteString, "https://api.chongyang.asia/api/yingchui/v1/mac/heartbeat")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer unit-only")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Client-ID"), "com.yingchui.interconnect.mac")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
@@ -115,11 +115,11 @@ final class MacManagementTests: XCTestCase {
 
     func testOnlyVersionedSameOriginSignedArtifactLocationsAreAccepted() throws {
         let path = "/updates/yingchui/mac/artifacts/" + String(repeating: "a", count: 64) + "/YingchuiMac.zip"
-        try MacUpdateSourcePolicy.validateArtifact(URL(string: "https://chongyang.asia" + path), build: "2.1", size: 100)
-        for source in ["http://chongyang.asia" + path, "https://evil.example" + path,
-                       "https://chongyang.asia" + path + "?token=private", "https://chongyang.asia/other/app.zip"] {
+        try MacUpdateSourcePolicy.validateArtifact(URL(string: "https://api.chongyang.asia" + path), build: "2.1", size: 100)
+        for source in ["http://api.chongyang.asia" + path, "https://evil.example" + path,
+                       "https://api.chongyang.asia" + path + "?token=private", "https://api.chongyang.asia/other/app.zip"] {
             XCTAssertThrowsError(try MacUpdateSourcePolicy.validateArtifact(URL(string: source), build: "2", size: 100))
         }
-        XCTAssertThrowsError(try MacUpdateSourcePolicy.validateArtifact(URL(string: "https://chongyang.asia" + path), build: "beta", size: 100))
+        XCTAssertThrowsError(try MacUpdateSourcePolicy.validateArtifact(URL(string: "https://api.chongyang.asia" + path), build: "beta", size: 100))
     }
 }

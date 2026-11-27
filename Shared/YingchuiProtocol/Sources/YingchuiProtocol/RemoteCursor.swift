@@ -71,10 +71,12 @@ public struct RemoteCursorState: Codable, Equatable, Sendable {
     public let visible: Bool
     public let acknowledgedInput: UInt64
     public let shape: RemoteCursorShape?
+    public let embeddedInVideo: Bool?
     public init(position: RemoteCursorPoint, captureBounds: RemoteCursorRect, displays: [RemoteCursorRect],
-                visible: Bool, acknowledgedInput: UInt64, shape: RemoteCursorShape?) {
+                visible: Bool, acknowledgedInput: UInt64, shape: RemoteCursorShape?, embeddedInVideo: Bool? = nil) {
         self.position = position; self.captureBounds = captureBounds; self.displays = displays
         self.visible = visible; self.acknowledgedInput = acknowledgedInput; self.shape = shape
+        self.embeddedInVideo = embeddedInVideo
     }
     public var isValid: Bool {
         position.isValid && captureBounds.isValid && (1...16).contains(displays.count)

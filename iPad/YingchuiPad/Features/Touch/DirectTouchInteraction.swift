@@ -3,16 +3,21 @@ import Foundation
 import YingchuiProtocol
 
 enum DirectTouchGeometry {
-    static func point(_ location: CGPoint, in size: CGSize, aspectRatio: Double?, clamped: Bool = false) -> CGPoint? {
-        guard location.x.isFinite, location.y.isFinite, size.width.isFinite, size.height.isFinite,
+    static func contentRect(in size: CGSize, aspectRatio: Double?) -> CGRect? {
+        guard size.width.isFinite, size.height.isFinite,
               size.width > 0, size.height > 0, let aspectRatio, aspectRatio.isFinite, aspectRatio > 0 else { return nil }
         let width = min(size.width, size.height * aspectRatio)
         let height = width / aspectRatio
-        let rect = CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
+        return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
+    }
+
+    static func point(_ location: CGPoint, in size: CGSize, aspectRatio: Double?, clamped: Bool = false) -> CGPoint? {
+        guard location.x.isFinite, location.y.isFinite,
+              let rect = contentRect(in: size, aspectRatio: aspectRatio) else { return nil }
         guard clamped || (location.x >= rect.minX && location.x <= rect.maxX
                           && location.y >= rect.minY && location.y <= rect.maxY) else { return nil }
-        return CGPoint(x: min(1, max(0, (location.x - rect.minX) / width)),
-                       y: min(1, max(0, (location.y - rect.minY) / height)))
+        return CGPoint(x: min(1, max(0, (location.x - rect.minX) / rect.width)),
+                       y: min(1, max(0, (location.y - rect.minY) / rect.height)))
     }
 }
 
@@ -20,6 +25,7 @@ enum DirectTouchGeometry {
 final class DirectTouchInteraction {
     var size: CGSize = .zero
     var aspectRatio: Double?
+    var allowsLeftEdgeReveal = true
     var onSend: ((RemoteTouchInput) -> Void)?
     private var drag: (id: UUID, point: CGPoint)?
     private var hovering = false
@@ -40,6 +46,16 @@ final class DirectTouchInteraction {
 
     func endFingerScroll() { fingerScroll.end() }
     func cancelFingerScroll() { fingerScroll.cancel() }
+
+    /// 只定位到真实画面左边缘，不注入点击，也不保持鼠标按下。
+    @discardableResult
+    func revealLeftEdge(at location: CGPoint) -> Bool {
+        guard allowsLeftEdgeReveal, hold == nil, drag == nil, let point = mapped(location) else { return false }
+        cancelFingerScroll()
+        endHover()
+        onSend?(RemoteTouchInput(phase: .hover, x: 0, y: point.y))
+        return true
+    }
 
     /// 静止长按保留悬停；移动超过手指抖动范围后，从原位置按下并拖动。
     func beginHold(at location: CGPoint) {

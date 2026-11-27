@@ -1,6 +1,8 @@
 # 鹰锤互联
 
-鹰锤互联用于通过局域网或附近设备无线直连，在 iPad 上查看并控制 Mac。当前范围只包含 iPad 与 Mac，Windows 已暂停。
+鹰锤互联用于在 iPad 上查看并控制电脑。Mac 支持局域网和苹果附近设备无线直连；Windows 已接入局域网主屏远程控制，当前在 Windows 11 上完成真实 iPad 验证。
+
+Windows 主机位于 [`Windows/YingchuiWindowsHost`](Windows/YingchuiWindowsHost/README.md)，支持加密连接、配对、H.264 硬件编码、独立光标、触控、键盘和文字剪贴板。Windows 系统声音、虚拟扩展屏和 USB 尚未接入；下文的 Retina 虚拟屏、HEVC 和音频能力目前属于 Mac 主机。原 `Windows/YingchuiWindows` 是早期 Windows 控制客户端，不是新被控端。
 
 ## 当前能力
 
@@ -44,6 +46,7 @@
 ├── iPad/YingchuiPadTests/        iPad 应用层测试
 ├── Mac/YingchuiMac/              Mac 主机端
 ├── Mac/YingchuiMacTests/         Mac 应用层测试
+├── Windows/YingchuiWindowsHost/  Windows 被控端与原生采集编码桥接
 ├── Shared/YingchuiProtocol/      双端共享协议、网络状态与测试
 ├── Protocol/yingchui.proto       协议契约
 ├── Tools/TLSProbe/               TLS、视频与异常协议探针

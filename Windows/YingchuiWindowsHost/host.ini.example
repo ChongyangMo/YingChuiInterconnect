@@ -1,0 +1,12 @@
+[network]
+port=7450
+bind=0.0.0.0
+
+[video]
+display=primary
+max_width=3840
+max_height=2160
+max_frame_rate=60
+max_bit_rate=30000000
+capture=auto
+encoder=auto

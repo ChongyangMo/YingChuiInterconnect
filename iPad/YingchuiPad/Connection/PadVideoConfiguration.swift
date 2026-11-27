@@ -69,7 +69,17 @@ extension PadConnectionModel {
                     if self.audioRequested.value { self.audioReceiver.expect(streamID: streamID, key: videoKey) }
                 }
                 self.activeDisplayState = displayState
+                if let supportsFit = message.supportsAutomaticDesktopFit {
+                    self.supportsAutomaticDesktopFit = supportsFit
+                    self.supportsDesktopResolution = message.supportsDesktopResolution == true
+                }
+                if let displays = message.captureDisplays {
+                    self.acceptCaptureDisplays(displays, confirmedID: message.captureDisplayID,
+                        selectConfirmed: self.captureDisplaySelection.value == self.requestedCaptureDisplayID.value)
+                }
+                if let status = message.windowLayoutStatus, !status.isEmpty { self.publishTransferStatus(status) }
                 self.displayModeChanging = self.streamRequest != configuredRequest
+                    || self.selectedCaptureDisplayID != self.activeCaptureDisplayID
                 self.eventLog.record("显示模式已确认：\(displayState.mode.title)")
                 self.isStreaming = true
                 self.videoAspectRatio = Double(videoWidth) / Double(videoHeight)

@@ -8,7 +8,7 @@ extension PadConnectionModel {
         receiverPreparationStarted.set(DispatchTime.now().uptimeNanoseconds)
         let generation = UUID()
         videoReceiverGeneration.set(generation)
-        let audioEnabled = isAudioEnabled
+        let audioEnabled = isAudioEnabled && hostCapabilities.audio
         audioRequested.set(audioEnabled)
         networkQueue.async { [weak self] in
             guard let self, self.videoReceiverGeneration.value == generation else { return }

@@ -34,6 +34,8 @@ extension MacHostModel {
             handleClipboard(message, from: session)
         case .clipboardResult:
             break
+        case .windowList, .windowMove:
+            session.send(WireMessage(id: message.id, kind: .error, detail: "unsupported_message", errorMessage: "当前 Mac 不支持此窗口操作"))
         case .controlAck:
             break
         case .streamStart:
@@ -201,8 +203,8 @@ extension MacHostModel {
     }
 
     func releaseInputState(for session: HostPeerSession) {
-        session.touchScrollEndEvent?.post(tap: .cghidEventTap)
-        session.touchScrollEndEvent = nil
+        for event in session.touchScrollEndEvents { event.post(tap: .cghidEventTap) }
+        session.touchScrollEndEvents.removeAll()
         session.touchGestureID = nil
         session.touchClickSequence = MacTouchClickSequence()
         let pressedButtons = session.remoteButtonState.takePressedButtons()

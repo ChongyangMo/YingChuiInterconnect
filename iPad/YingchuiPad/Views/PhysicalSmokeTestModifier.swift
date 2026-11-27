@@ -1,4 +1,5 @@
 import SwiftUI
+import YingchuiProtocol
 
 struct PhysicalSmokeTestModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
@@ -53,7 +54,12 @@ struct PhysicalSmokeTestModifier: ViewModifier {
 
         if model.connectedHostName == nil,
            !didRequestConnection,
-           let host = model.discoveredHosts.first {
+           let host = model.discoveredHosts.first(where: { host in
+               let arguments = ProcessInfo.processInfo.arguments
+               guard let index = arguments.firstIndex(of: "--physical-smoke-test-platform"),
+                     arguments.indices.contains(index + 1) else { return true }
+               return host.platform.rawValue == arguments[index + 1]
+           }) {
             didRequestConnection = true
             print("实机自动测试：正在连接 \(host.name)")
             model.connect(to: host)

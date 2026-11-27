@@ -1,0 +1,11 @@
+bin/
+obj/
+artifacts/
+Native/build/
+host.ini
+identity.dat
+identity.dat.pending
+window-layout.dat*
+host.log*
+capture-probe.json
+probe-error.log

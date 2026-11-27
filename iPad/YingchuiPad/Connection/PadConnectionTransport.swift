@@ -122,6 +122,14 @@ extension PadConnectionModel {
             self.remoteKeyboardLanguage = .english
             self.supportsDirectTouch = false
             self.supportsTouchHover = false
+            self.hostCapabilities = RemoteHostCapabilities()
+            self.captureDisplays = []
+            self.activeCaptureDisplayID = nil
+            self.supportsWindowTransfer = false
+            self.supportsAutomaticDesktopFit = false
+            self.supportsDesktopResolution = false
+            self.automaticWindowLayout = false
+            self.desktopWindowRequests.cancelAll()
             self.keyboardLanguageChanging = false
         }
         pingTimer?.cancel()

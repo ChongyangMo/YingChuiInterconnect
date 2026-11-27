@@ -10,6 +10,7 @@ struct DiscoveredHost: Identifiable, Hashable {
     let endpoint: NWEndpoint
     let name: String
     let hostID: String
+    var platform: RemoteHostPlatform = .mac
 
     var id: String { hostID }
     var endpointDescription: String { endpoint.debugDescription }
@@ -34,19 +35,20 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
     @Published var enterFullScreenAfterConnection = false
     @Published var transferStatus = ""
     @Published var isAudioEnabled = UserDefaults.standard.object(forKey: "YingchuiAudioEnabled") as? Bool ?? true
-    @Published var discoveryStatus = "正在查找 Mac"
-    @Published var statusText = "正在查找附近的 Mac"
+    @Published var discoveryStatus = "正在查找电脑"
+    @Published var statusText = "正在查找附近的电脑"
     @Published var connectedHostName: String?
     @Published var isConnected = false
     @Published var supportsDirectTouch = false
     @Published var supportsTouchHover = false
+    @Published var hostCapabilities = RemoteHostCapabilities()
     @Published var isPaired = false
     @Published var remoteKeyboardLanguage: RemoteKeyboardLanguage = .english
     @Published var keyboardLanguageChanging = false
     @Published var isPairing = false
     @Published var canResetCurrentHostTrust = false
     @Published var requiresAllTrustReset = false
-    @Published var pairingMessage = "连接后请输入 Mac 上显示的六位配对码"
+    @Published var pairingMessage = "连接后请输入 电脑上显示的六位配对码"
     @Published var selectedDisplayMode: RemoteDisplayMode = {
         let saved = UserDefaults.standard.string(forKey: "YingchuiDisplayMode")
         return saved == RemoteDisplayMode.extended.rawValue ? .extended : .mirror
@@ -55,6 +57,17 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
         UserDefaults.standard.string(forKey: "YingchuiDisplayPlacement") ?? "right") ?? .right
     @Published var activeDisplayState: RemoteDisplayState?
     @Published var displayModeChanging = false
+    @Published var captureDisplays: [RemoteCaptureDisplay] = []
+    @Published var selectedCaptureDisplayID: String?
+    @Published var activeCaptureDisplayID: String?
+    let captureDisplaySelection = SynchronizedValue<String?>(nil)
+    let requestedCaptureDisplayID = SynchronizedValue<String?>(nil)
+    @Published var supportsWindowTransfer = false
+    @Published var supportsAutomaticDesktopFit = false
+    @Published var supportsDesktopResolution = false
+    @Published var selectedDesktopResolution: StreamDimensions? = PadDesktopResolutionPreference.load()
+    @Published var automaticWindowLayout = false
+    let desktopWindowRequests = PadDesktopWindowRequests()
     @Published var isStreaming = false
     @Published var streamStatusText = "屏幕回传尚未启动"
     @Published var videoResolutionText = "—"
@@ -290,7 +303,7 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
         let audio = audioReceiver.playbackStatistics
         return """
         鹰锤互联诊断
-        Mac：\(connectedHostName ?? "未连接")
+        电脑：\(connectedHostName ?? "未连接")
         状态：\(statusText)
         分辨率：\(resolutionText(for: selectedQuality) ?? "不可用")
         视频：\(videoResolutionText)

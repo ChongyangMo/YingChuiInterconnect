@@ -15,6 +15,10 @@ final class DirectTouchScrollSession {
     private var velocity = CGPoint.zero
     private var previousTime: TimeInterval = 0
     private var elapsed: TimeInterval = 0
+    private var axis = DirectTouchScrollAxis.undecided
+    private var movement = CGPoint.zero
+    private var sentContactMovement = false
+    private var sentMomentumMovement = false
     var isActive: Bool { anchor != nil }
 
     func begin(at point: CGPoint) {
@@ -23,14 +27,23 @@ final class DirectTouchScrollSession {
         pending = .zero
         remainder = .zero
         firstMovement = true
-        send(.zero, phase: .began)
+        axis = .undecided
+        movement = .zero
+        sentContactMovement = false
+        sentMomentumMovement = false
         onNeedsFrames?(true)
     }
 
     func move(by delta: CGPoint) {
         guard isActive, !isDecelerating, delta.x.isFinite, delta.y.isFinite else { return }
-        pending.x += min(300, max(-300, delta.x * 1.5))
-        pending.y += min(300, max(-300, delta.y * 1.5))
+        movement.x += delta.x
+        movement.y += delta.y
+        axis = axis.resolving(movement)
+        pending = axis.project(pending)
+        remainder = axis.project(remainder)
+        let directed = axis.project(delta)
+        pending.x += min(300, max(-300, directed.x * 1.5))
+        pending.y += min(300, max(-300, directed.y * 1.5))
         if firstMovement, delta != .zero {
             firstMovement = false
             flush(phase: .changed)
@@ -41,7 +54,9 @@ final class DirectTouchScrollSession {
              now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard isActive, !isDecelerating else { return }
         flush(phase: .changed)
+        guard sentContactMovement else { finish(); return }
         send(.zero, phase: .ended)
+        let velocity = axis.project(velocity)
         guard allowsMomentum, now.isFinite, velocity.x.isFinite, velocity.y.isFinite,
               hypot(velocity.x, velocity.y) >= 80 else { finish(); return }
         let speed = hypot(velocity.x, velocity.y)
@@ -50,7 +65,6 @@ final class DirectTouchScrollSession {
         isDecelerating = true
         previousTime = now
         elapsed = 0
-        send(.zero, phase: .momentumBegan)
     }
 
     func tick(now: TimeInterval) {
@@ -68,7 +82,7 @@ final class DirectTouchScrollSession {
         velocity.y *= decay
         flush(phase: .momentumChanged)
         if hypot(velocity.x, velocity.y) < 12 || elapsed >= 1.2 {
-            send(.zero, phase: .momentumEnded)
+            if sentMomentumMovement { send(.zero, phase: .momentumEnded) }
             finish()
         }
     }
@@ -76,7 +90,11 @@ final class DirectTouchScrollSession {
     func cancel() {
         guard isActive else { return }
         // 取消时丢弃未发送位移，再次落指立即制动。
-        send(.zero, phase: isDecelerating ? .momentumEnded : .cancelled)
+        if isDecelerating {
+            if sentMomentumMovement { send(.zero, phase: .momentumEnded) }
+        } else if sentContactMovement {
+            send(.zero, phase: .cancelled)
+        }
         finish()
     }
 
@@ -88,7 +106,17 @@ final class DirectTouchScrollSession {
                             y: min(300, max(-300, remainder.y.rounded(.towardZero))))
         remainder.x -= delta.x
         remainder.y -= delta.y
-        if delta != .zero { send(delta, phase: phase) }
+        guard delta != .zero else { return }
+        // 原生轮播根据首个 began 的方向接管手势；不能先发零位移 began 再从 changed 开始移动。
+        let deliveredPhase: RemoteScrollPhase
+        if phase.isMomentum {
+            deliveredPhase = sentMomentumMovement ? .momentumChanged : .momentumBegan
+            sentMomentumMovement = true
+        } else {
+            deliveredPhase = sentContactMovement ? .changed : .began
+            sentContactMovement = true
+        }
+        send(delta, phase: deliveredPhase)
     }
 
     private func send(_ delta: CGPoint, phase: RemoteScrollPhase) {
