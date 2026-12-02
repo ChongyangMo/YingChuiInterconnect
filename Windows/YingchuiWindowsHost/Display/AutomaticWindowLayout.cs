@@ -51,13 +51,13 @@ public sealed class AutomaticWindowLayout(DesktopWindowTransfer windows, HostLog
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(5), stop.Token);
-            await policy.WaitAsync(stop.Token);
+            await Task.Delay(TimeSpan.FromSeconds(5), stop.Token).ConfigureAwait(false);
+            await policy.WaitAsync(stop.Token).ConfigureAwait(false);
             try
             {
                 if (expected != Interlocked.Read(ref generation)) return;
                 active = false;
-                var restored = await windows.RestoreAllAsync(stop.Token);
+                var restored = await windows.RestoreAllAsync(stop.Token).ConfigureAwait(false);
                 if (restored.Restored > 0 || restored.Failed > 0)
                     log.Write($"连接结束后恢复窗口：已恢复 {restored.Restored}，待重试 {restored.Failed}");
             }
@@ -71,14 +71,14 @@ public sealed class AutomaticWindowLayout(DesktopWindowTransfer windows, HostLog
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (await timer.WaitForNextTickAsync(stop.Token))
+            while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
             {
                 if (!active) continue;
-                await policy.WaitAsync(stop.Token);
+                await policy.WaitAsync(stop.Token).ConfigureAwait(false);
                 try
                 {
                     if (!active) continue;
-                    var moved = await windows.BringAllAsync(true, stop.Token);
+                    var moved = await windows.BringAllAsync(true, stop.Token).ConfigureAwait(false);
                     if (moved.Moved > 0 || moved.Failed > 0)
                         log.Write($"新窗口自动移入 iPad：成功 {moved.Moved}，失败 {moved.Failed}");
                 }
@@ -91,11 +91,11 @@ public sealed class AutomaticWindowLayout(DesktopWindowTransfer windows, HostLog
     public async ValueTask DisposeAsync()
     {
         stop.Cancel(); Interlocked.Increment(ref generation);
-        if (watcher != null) await watcher;
-        await policy.WaitAsync();
+        if (watcher != null) await watcher.ConfigureAwait(false);
+        await policy.WaitAsync().ConfigureAwait(false);
         try {
             active = false;
-            var restored = await windows.RestoreAllAsync(CancellationToken.None);
+            var restored = await windows.RestoreAllAsync(CancellationToken.None).ConfigureAwait(false);
             if (restored.Restored > 0 || restored.Failed > 0)
                 log.Write($"主机退出时恢复窗口：已恢复 {restored.Restored}，待重试 {restored.Failed}");
         }

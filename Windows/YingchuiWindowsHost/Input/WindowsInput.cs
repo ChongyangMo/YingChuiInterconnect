@@ -14,6 +14,7 @@ public sealed class WindowsInput
     [StructLayout(LayoutKind.Sequential)] private struct NativeInput { public uint Type; public InputData Data; }
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, NativeInput[] inputs, int size);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int metric);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint mapType);
     [StructLayout(LayoutKind.Sequential)] private struct CursorPoint { public int X, Y; }
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint point);
     private readonly HashSet<string> buttons = [];
@@ -22,6 +23,8 @@ public sealed class WindowsInput
     private double remainderX, remainderY;
     private ulong latestInput;
     private (ulong Sequence, double X, double Y)? pendingPosition;
+    private string? keyboardLanguage;
+    private IntPtr lastLanguageTarget;
     public ulong AcknowledgedInput { get; private set; }
     private CaptureDisplay display = CaptureDisplays.Primary();
     private IReadOnlyList<CaptureDisplay>? regions;
@@ -29,10 +32,18 @@ public sealed class WindowsInput
     {
         lock (gate) { ReleaseAll(); display = value; regions = captureRegions; }
     }
+    public void SetKeyboardLanguage(string language)
+    {
+        lock (gate)
+        {
+            lastLanguageTarget = WindowsKeyboardLanguage.Select(language, throwIfMissing: true);
+            keyboardLanguage = language;
+        }
+    }
     private static NativeInput MouseEvent(uint flags, int x = 0, int y = 0, uint data = 0) => new()
     { Type = 0, Data = new() { Mouse = new() { X = x, Y = y, Data = data, Flags = flags } } };
     private static NativeInput KeyEvent(ushort key, bool down, bool unicode = false) => new()
-    { Type = 1, Data = new() { Key = new() { Key = unicode ? (ushort)0 : key, Scan = unicode ? key : (ushort)0, Flags = (down ? 0u : 2u) | (unicode ? 4u : 0u) | (!unicode && key is 0x21 or 0x22 or 0x23 or 0x24 or 0x25 or 0x26 or 0x27 or 0x28 or 0x2E ? 1u : 0u) } } };
+    { Type = 1, Data = new() { Key = new() { Key = unicode ? (ushort)0 : key, Scan = unicode ? key : (ushort)MapVirtualKey(key, 0), Flags = (down ? 0u : 2u) | (unicode ? 4u : 0u) | (!unicode && key is 0x21 or 0x22 or 0x23 or 0x24 or 0x25 or 0x26 or 0x27 or 0x28 or 0x2E ? 1u : 0u) } } };
     private static void Submit(params NativeInput[] events)
     {
         if (events.Length > 0 && SendInput((uint)events.Length, events, Marshal.SizeOf<NativeInput>()) != events.Length)
@@ -150,15 +161,23 @@ public sealed class WindowsInput
             return AcknowledgedInput;
         }
     }
-    private static void PressKey(WireMessage message)
+    private void PressKey(WireMessage message)
     {
         string key = message.RequiredText("key");
         ushort code = KeyCode(key);
         var modifiers = message.Has("modifiers") ? message.Json.GetProperty("modifiers").EnumerateArray().Select(v => v.GetString()).ToArray() : [];
         var modifierKeys = modifiers.Select(m => m switch { "command" => (ushort)0x11, "control" => (ushort)0x11, "option" => (ushort)0x12, "shift" => (ushort)0x10, _ => throw new InvalidDataException("快捷键修饰键无效") }).Distinct().ToArray();
+        if (keyboardLanguage == "pinyin" && modifierKeys.Length == 0 && IsPinyinInputKey(key))
+        {
+            IntPtr active = WindowsKeyboardLanguage.ActiveTarget();
+            if (active != IntPtr.Zero && active != lastLanguageTarget)
+                lastLanguageTarget = WindowsKeyboardLanguage.Select("pinyin", throwIfMissing: false);
+        }
         try { foreach (var modifier in modifierKeys) Submit(KeyEvent(modifier, true)); Submit(KeyEvent(code, true), KeyEvent(code, false)); }
         finally { foreach (var modifier in modifierKeys.Reverse()) Submit(KeyEvent(modifier, false)); }
     }
+    private static bool IsPinyinInputKey(string key) =>
+        (key.Length == 7 && key.StartsWith("letter")) || key is "comma" or "period" or "quote" or "semicolon" or "slash" or "leftBracket" or "rightBracket";
     public static ushort KeyCode(string key)
     {
         if (key.Length == 7 && key.StartsWith("letter") && key[6] is >= 'A' and <= 'Z') return key[6];
@@ -179,7 +198,7 @@ public sealed class WindowsInput
         {
             foreach (var button in buttons.ToArray()) { try { Button(button, false); } catch { } }
             buttons.Clear(); drag = null; remainderX = remainderY = 0;
-            latestInput = AcknowledgedInput = 0; pendingPosition = null;
+            latestInput = AcknowledgedInput = 0; pendingPosition = null; lastLanguageTarget = IntPtr.Zero;
         }
     }
 }

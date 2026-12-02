@@ -85,7 +85,7 @@ public sealed class HostServer : IAsyncDisposable
         HostSession[] current; lock (gate) current = sessions.ToArray();
         foreach (var session in current) session.Close();
         await Task.WhenAll(current.Select(s => s.Completion)).ConfigureAwait(false);
-        await WindowLayout.DisposeAsync();
+        await WindowLayout.DisposeAsync().ConfigureAwait(false);
         stop.Dispose();
     }
 }

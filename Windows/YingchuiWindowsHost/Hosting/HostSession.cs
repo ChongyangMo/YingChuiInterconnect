@@ -131,10 +131,29 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
             case "windowList": case "windowMove":
                 await DesktopWindowsAsync(message, token); break;
             case "keyboardLanguage":
-                await ErrorAsync(message.Id, "unsupported_keyboard_language", "请使用 iPad 键盘输入文字"); break;
+                string language = message.RequiredText("keyboardLanguage");
+                if (language is not ("english" or "pinyin")) throw new InvalidDataException("不支持的输入法语言");
+                try
+                {
+                    input.SetKeyboardLanguage(language);
+                    host.Log.Write("Windows 输入法已切换：" + (language == "pinyin" ? "简体拼音" : "英文"));
+                    var languageAck = WireMessage.Create("controlAck", message.Id);
+                    languageAck["keyboardLanguage"] = language;
+                    await SendAsync(languageAck);
+                }
+                catch (Exception error)
+                {
+                    host.Log.Write("Windows 输入法切换失败：" + error.Message);
+                    await ErrorAsync(message.Id, "keyboard_language_failed", error.Message);
+                }
+                break;
             case "touchInput": case "pointerMove": case "mouseButton": case "scroll": case "textInput": case "keyPress":
-                if (stream == null || !Guid.TryParse(message.Text("streamID"), out var streamID) || streamID != stream.ID)
-                    throw new InvalidDataException("控制目标画面已变化");
+                bool requiresStream = message.Kind == "touchInput" || message.Has("cursorInput");
+                if (requiresStream || message.Has("streamID"))
+                {
+                    if (stream == null || !Guid.TryParse(message.Text("streamID"), out var streamID) || streamID != stream.ID)
+                        throw new InvalidDataException("控制目标画面已变化");
+                }
                 input.Handle(message);
                 var acknowledgement = WireMessage.Create("controlAck", message.Id);
                 acknowledgement["sentAtMilliseconds"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

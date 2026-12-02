@@ -9,9 +9,11 @@ public sealed class HostWindow : Window
 {
     private readonly TextBlock code = new(), status = new();
     private readonly System.Windows.Forms.NotifyIcon tray;
+    private readonly System.Windows.Application application;
     private bool exiting;
     public HostWindow(HostServer server, System.Windows.Application application)
     {
+        this.application = application;
         Title = "鹰锤互联 Windows"; Width = 480; Height = 340;
         ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(Color.FromRgb(22, 25, 31)); Foreground = Brushes.White;
@@ -46,7 +48,7 @@ public sealed class HostWindow : Window
             var source = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle);
             source.AddHook((IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
             {
-                if (message == 0x8000 + 7450) { handled = true; exiting = true; Close(); application.Shutdown(); }
+                if (message == 0x8000 + server.Settings.Port || message == 0x8000 + 7450) { handled = true; RequestExit(); }
                 return IntPtr.Zero;
             });
         };
@@ -54,5 +56,6 @@ public sealed class HostWindow : Window
         Closing += (_, eventArgs) => { if (!exiting) { eventArgs.Cancel = true; Hide(); } };
         Closed += (_, _) => { codeTimer.Stop(); tray.Dispose(); };
     }
+    public void RequestExit() => Dispatcher.BeginInvoke(() => { if (exiting) return; exiting = true; Close(); application.Shutdown(); });
     public void ShowFailure(string message) => Dispatcher.Invoke(() => { status.Text = message; Show(); });
 }
