@@ -73,7 +73,7 @@ public sealed class HostWindow : Window
                 return IntPtr.Zero;
             });
         };
-        tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => { Show(); Activate(); });
+        tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => { Show(); WindowState = WindowState.Normal; Activate(); });
         Closing += (_, eventArgs) => { if (!exiting) { eventArgs.Cancel = true; Hide(); } };
         Closed += (_, _) => { codeTimer.Stop(); tray.Dispose(); };
     }
