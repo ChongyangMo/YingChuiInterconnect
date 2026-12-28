@@ -20,7 +20,7 @@ final class PadRelayService: @unchecked Sendable {
     private final class ActiveSession: @unchecked Sendable {
         let token: UUID
         let hostID: String
-        let localEndpoint: NWEndpoint
+        var localEndpoint: NWEndpoint?
         let channel: RelayWebSocketChannel
         var proxy: NWListener?
         var bridge: RelayControlBridge?
@@ -28,10 +28,9 @@ final class PadRelayService: @unchecked Sendable {
         var earlyControlBytes = 0
         var closed = false
 
-        init(token: UUID, hostID: String, localEndpoint: NWEndpoint, channel: RelayWebSocketChannel) {
+        init(token: UUID, hostID: String, channel: RelayWebSocketChannel) {
             self.token = token
             self.hostID = hostID
-            self.localEndpoint = localEndpoint
             self.channel = channel
         }
 
@@ -169,31 +168,61 @@ final class PadRelayService: @unchecked Sendable {
                 do {
                     let parameters = NWParameters.tcp
                     (parameters.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
-                    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
                     let proxy = try NWListener(using: parameters)
                     let token = UUID()
                     let channel = RelayWebSocketChannel(request: request, queue: self.queue)
+                    let session = ActiveSession(token: token, hostID: response.hostID, channel: channel)
+                    session.proxy = proxy
+                    // 必须在 proxy.start 前持有强引用，否则异步回调触发前 session 会被提前释放导致 continuation 永不返回。
+                    self.activeSession = session
                     let resumed = SynchronizedValue(false)
 
-                    proxy.stateUpdateHandler = { [weak self, weak proxy] state in
-                        guard let self, let proxy else { return }
+                    let finish: @Sendable (Result<PadRelaySessionHandle, Error>) -> Void = { result in
+                        let shouldResume = resumed.mutate { value -> Bool in
+                            guard !value else { return false }
+                            value = true
+                            return true
+                        }
+                        guard shouldResume else { return }
+                        continuation.resume(with: result)
+                    }
+
+                    // Network.framework 要求必须在 start 之前注册 newConnectionHandler，否则报 EINVAL (22)。
+                    proxy.newConnectionHandler = { [weak self, weak session] local in
+                        guard let self, let session, self.activeSession === session,
+                              !session.closed, session.bridge == nil,
+                              Self.isLoopbackEndpoint(local.endpoint) else {
+                            local.cancel()
+                            return
+                        }
+                        let bridge = RelayControlBridge(local: local, channel: session.channel, queue: self.queue)
+                        session.bridge = bridge
+                        bridge.onReady = { [weak self, weak session, weak bridge] _ in
+                            guard let self, let session, let bridge, self.activeSession === session, !session.closed else { return }
+                            let buffered = session.earlyControlPackets
+                            session.earlyControlPackets.removeAll()
+                            session.earlyControlBytes = 0
+                            for data in buffered {
+                                bridge.write(data)
+                            }
+                        }
+                        bridge.start()
+                    }
+
+                    proxy.stateUpdateHandler = { [weak self, weak proxy, weak session] state in
+                        guard let self, let proxy, let session, self.activeSession === session else {
+                            finish(.failure(RelayError.networkError("中继会话已取消")))
+                            return
+                        }
                         switch state {
                         case .ready:
-                            let shouldResume = resumed.mutate { value -> Bool in
-                                guard !value else { return false }
-                                value = true
-                                return true
-                            }
-                            guard shouldResume else { return }
                             guard let port = proxy.port else {
-                                proxy.cancel()
-                                continuation.resume(throwing: RelayError.networkError("无法分配本地中继端口"))
+                                self.closeActiveSessionOnQueue()
+                                finish(.failure(RelayError.networkError("无法分配本地中继端口")))
                                 return
                             }
                             let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: port)
-                            let session = ActiveSession(token: token, hostID: response.hostID, localEndpoint: endpoint, channel: channel)
-                            session.proxy = proxy
-                            self.activeSession = session
+                            session.localEndpoint = endpoint
 
                             channel.onPacket = { [weak self, weak session] packet in
                                 guard let self, let session, self.activeSession === session, !session.closed else { return }
@@ -208,7 +237,9 @@ final class PadRelayService: @unchecked Sendable {
                                         self.closeActiveSessionOnQueue()
                                     }
                                 case .video, .audio:
-                                    self.onMedia?(session.localEndpoint, packet)
+                                    if let localEndpoint = session.localEndpoint {
+                                        self.onMedia?(localEndpoint, packet)
+                                    }
                                 case .ping, .pong:
                                     break
                                 }
@@ -220,57 +251,49 @@ final class PadRelayService: @unchecked Sendable {
                                 self.log.record("中继通道结束：\(reason)")
                                 self.onSessionClosed?(session.token, reason)
                             }
-                            proxy.newConnectionHandler = { [weak self, weak session] local in
-                                guard let self, let session, self.activeSession === session, !session.closed, session.bridge == nil else {
-                                    local.cancel()
-                                    return
-                                }
-                                let bridge = RelayControlBridge(local: local, channel: session.channel, queue: self.queue)
-                                session.bridge = bridge
-                                bridge.onReady = { [weak self, weak session, weak bridge] _ in
-                                    guard let self, let session, let bridge, self.activeSession === session, !session.closed else { return }
-                                    let buffered = session.earlyControlPackets
-                                    session.earlyControlPackets.removeAll()
-                                    session.earlyControlBytes = 0
-                                    for data in buffered {
-                                        bridge.write(data)
-                                    }
-                                }
-                                bridge.start()
-                            }
 
                             channel.start()
                             self.log.record("已创建中继会话，正在建立端到端加密控制连接")
-                            continuation.resume(returning: PadRelaySessionHandle(
+                            finish(.success(PadRelaySessionHandle(
                                 token: token,
                                 hostID: response.hostID,
                                 name: response.name,
                                 platform: platform,
                                 localEndpoint: endpoint
-                            ))
+                            )))
                         case .failed(let error):
-                            let shouldResume = resumed.mutate { value -> Bool in
-                                guard !value else { return false }
-                                value = true
-                                return true
-                            }
-                            guard shouldResume else {
-                                if self.activeSession?.proxy === proxy {
-                                    self.closeActiveSessionOnQueue()
-                                }
-                                return
-                            }
-                            proxy.cancel()
-                            continuation.resume(throwing: RelayError.networkError("本地中继代理启动失败：\(error.localizedDescription)"))
+                            self.closeActiveSessionOnQueue()
+                            finish(.failure(RelayError.networkError("本地中继代理启动失败：\(error.localizedDescription)")))
+                        case .cancelled:
+                            finish(.failure(RelayError.networkError("本地中继代理已取消")))
                         default:
                             break
                         }
                     }
+
                     proxy.start(queue: self.queue)
+                    self.queue.asyncAfter(deadline: .now() + 8) { [weak self, weak session] in
+                        guard let self, let session, self.activeSession === session, session.localEndpoint == nil else { return }
+                        self.closeActiveSessionOnQueue()
+                        finish(.failure(RelayError.networkError("本地中继代理启动超时")))
+                    }
                 } catch {
                     continuation.resume(throwing: RelayError.networkError("无法启动本地中继代理：\(error.localizedDescription)"))
                 }
             }
+        }
+    }
+
+    private static func isLoopbackEndpoint(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        switch host {
+        case .ipv4(let address):
+            return address.rawValue == Data([127, 0, 0, 1])
+        case .ipv6(let address):
+            return address.rawValue == Data([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+                || address.rawValue == Data([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 127, 0, 0, 1])
+        default:
+            return false
         }
     }
 

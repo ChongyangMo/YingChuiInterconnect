@@ -43,6 +43,18 @@ struct PadSettingsView: View {
                     }
                     .transition(.opacity.combined(with: .offset(y: 6)))
                 }
+                YingchuiPanel {
+                    HStack(spacing: 12) {
+                        YingchuiPanelIcon(systemName: "info.circle")
+                        Text("版本")
+                            .font(.headline)
+                        Spacer(minLength: 12)
+                        Text(Self.appVersionText)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(18)
+                }
             }
             .frame(maxWidth: 640)
             .padding(24)
@@ -61,5 +73,11 @@ struct PadSettingsView: View {
 
     private var developerToggle: some View {
         Toggle("开发者模式", isOn: $developerMode).labelsHidden().tint(.accentColor)
+    }
+
+    private static var appVersionText: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        return "\(short) (\(build))"
     }
 }

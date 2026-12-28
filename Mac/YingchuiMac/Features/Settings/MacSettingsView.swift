@@ -43,6 +43,18 @@ struct MacSettingsView: View {
                 }
                 .disabled(!updates.canCheck || updates.hasDeferredInstallation)
                 .accessibilityLabel(updates.buttonTitle)
+                YingchuiPanelDivider()
+                HStack(spacing: 12) {
+                    YingchuiPanelIcon(systemName: "info.circle")
+                    Text("版本")
+                        .font(.body)
+                    Spacer()
+                    Text(Self.appVersionText)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
         }
         .buttonStyle(.yingchuiRow)
@@ -55,5 +67,11 @@ struct MacSettingsView: View {
             Button("好", role: .cancel) { updates.message = nil }
         } message: { Text(updates.message ?? "") }
         .sheet(isPresented: $showTrustedDevices) { TrustedDevicesView(host: host) }
+    }
+
+    private static var appVersionText: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        return "\(short) (\(build))"
     }
 }
