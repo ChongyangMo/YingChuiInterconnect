@@ -197,6 +197,7 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
     var pendingPointerX = 0.0
     var pendingPointerY = 0.0
     var pointerFlushID: UUID?
+    var lastPointerFlushUptime: UInt64 = 0
     var viewport = StreamDimensions(width: 1_920, height: 1_080)
     var maximumDisplayFrameRate = 60
     let streamRequestState = SynchronizedValue(

@@ -236,7 +236,7 @@ final class PadRelayService: @unchecked Sendable {
                                     } else {
                                         self.closeActiveSessionOnQueue()
                                     }
-                                case .video, .audio:
+                                case .video, .videoBatch, .audio:
                                     if let localEndpoint = session.localEndpoint {
                                         self.onMedia?(localEndpoint, packet)
                                     }

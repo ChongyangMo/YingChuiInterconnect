@@ -107,7 +107,7 @@ final class VideoRenderer {
         presentationQueue.prepareForInteraction()
     }
 
-    func configure(streamID: UUID, parameterSets: [Data], codec: VideoCodec = .h264) throws {
+    func configure(streamID: UUID, parameterSets: [Data], codec: VideoCodec = .h264, immediateDisplay: Bool = false) throws {
         let description = try VideoFormatDescriptionFactory.make(codec: codec, parameterSets: parameterSets)
         try frameDecoder.configure(description)
 #if DEBUG
@@ -115,6 +115,7 @@ final class VideoRenderer {
 #endif
         latestDisplaySample = nil
         presentationQueue.reset()
+        presentationQueue.immediateDisplay = immediateDisplay
         self.streamID = streamID
         lastDecodedFrameID = nil
         formatDescription = description

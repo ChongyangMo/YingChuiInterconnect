@@ -33,6 +33,10 @@ extension PadConnectionModel {
             switch packet.kind {
             case .video:
                 self.videoReceiver.receiveUSB(packet.payload, generation: generation)
+            case .videoBatch:
+                if let datagrams = RelayFrameCodec.unpackVideoBatch(packet.payload) {
+                    self.videoReceiver.receiveUSBBatch(datagrams, generation: generation)
+                }
             case .audio:
                 self.audioReceiver.receiveUSB(packet.payload, generation: generation)
             default:

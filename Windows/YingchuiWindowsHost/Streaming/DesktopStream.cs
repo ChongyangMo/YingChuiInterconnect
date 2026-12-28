@@ -21,7 +21,7 @@ public sealed class DesktopStream : IAsyncDisposable
     public Guid ID => sender.StreamID;
     public string? CaptureTargetID { get; private set; }
     public DesktopStream(IPAddress target, int port) { sender = new(target, port); relaySession = null; }
-    public DesktopStream(RelayDataSession session) { sender = new(session.SendVideoPacket); relaySession = session; }
+    public DesktopStream(RelayDataSession session) { sender = new(session.SendVideoFrame); relaySession = session; }
     public async Task StartAsync(WireMessage request, HostSettings settings, WindowsCursor cursor, WindowsInput input,
         Func<Dictionary<string, object?>, Task> send, HostLog log, CancellationToken token, string? windowLayoutStatus = null)
     {
@@ -31,9 +31,11 @@ public sealed class DesktopStream : IAsyncDisposable
         int bitrate = Math.Min(request.Integer("bitRate"), settings.MaxBitRate);
         if (relaySession != null)
         {
-            // 公网中继控制带宽在稳态公网吞吐以下，避免 TCP 缓冲积压拖慢心跳导致反复重连。
-            bitrate = Math.Min(bitrate, 4_000_000);
-            fps = Math.Min(fps, 30);
+            // 公网中继控制分辨率与码率并保留 60 帧响应速度：静止时不发帧，操作时将采集等待压低至 16ms 内。
+            width = Math.Min(width, 1920);
+            height = Math.Min(height, 1080);
+            bitrate = Math.Min(bitrate, 3_000_000);
+            fps = Math.Min(fps, 60);
         }
         if (width < 2 || height < 2 || fps < 15 || bitrate < 1000000) throw new InvalidDataException("视频请求参数无效");
         if (request.Text("displayMode") == "extended") throw new InvalidDataException("Windows 当前版本仅支持控制本机桌面");

@@ -6,6 +6,7 @@ public enum RelayFrameKind: UInt8, Sendable {
     case audio = 4
     case ping = 5
     case pong = 6
+    case videoBatch = 7
 }
 
 public struct RelayPacket: Sendable {
@@ -42,7 +43,7 @@ public enum RelayFrameCodec {
     public static let maximumPayload = 65_536
 
     public static func encode(_ packet: RelayPacket) throws -> Data {
-        if packet.kind == .control || packet.kind == .video || packet.kind == .audio {
+        if packet.kind == .control || packet.kind == .video || packet.kind == .videoBatch || packet.kind == .audio {
             guard !packet.payload.isEmpty, packet.payload.count <= maximumPayload else {
                 throw RelayError.invalidFrame
             }
@@ -62,10 +63,24 @@ public enum RelayFrameCodec {
             throw RelayError.invalidFrame
         }
         let payload = data.count > 1 ? Data(data.dropFirst()) : Data()
-        if (kind == .control || kind == .video || kind == .audio), payload.isEmpty {
+        if (kind == .control || kind == .video || kind == .videoBatch || kind == .audio), payload.isEmpty {
             throw RelayError.invalidFrame
         }
         return RelayPacket(kind: kind, payload: payload)
+    }
+
+    public static func unpackVideoBatch(_ payload: Data) -> [Data]? {
+        var datagrams: [Data] = []
+        var offset = payload.startIndex
+        while offset < payload.endIndex {
+            guard offset + 2 <= payload.endIndex else { return nil }
+            let length = (Int(payload[offset]) << 8) | Int(payload[offset + 1])
+            offset += 2
+            guard length > 0, offset + length <= payload.endIndex else { return nil }
+            datagrams.append(Data(payload[offset..<(offset + length)]))
+            offset += length
+        }
+        return datagrams.isEmpty ? nil : datagrams
     }
 }
 

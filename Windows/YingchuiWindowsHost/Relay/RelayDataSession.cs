@@ -13,8 +13,11 @@ public sealed class RelayDataSession : IAsyncDisposable
     public const byte KindAudio = 4;
     public const byte KindPing = 5;
     public const byte KindPong = 6;
+    public const byte KindVideoBatch = 7;
     private const int MaxFrameBytes = 65536 + 1;
-    private const int MaxVideoQueuePackets = 512;
+    private const int MaxBatchPayloadBytes = 48 * 1024;
+    private const int MaxVideoQueueBytes = 256 * 1024;
+    private const int DeltaBackpressureBytes = 64 * 1024;
 
     private readonly string sessionID;
     private readonly Uri wsUri;
@@ -26,6 +29,7 @@ public sealed class RelayDataSession : IAsyncDisposable
 
     private readonly ConcurrentQueue<byte[]> priorityQueue = new();
     private readonly ConcurrentQueue<byte[]> videoQueue = new();
+    private int queuedVideoBytes;
     private readonly SemaphoreSlim sendSignal = new(0, 1);
     private int writeSignaled;
 
@@ -58,19 +62,53 @@ public sealed class RelayDataSession : IAsyncDisposable
         _ = RunAsync(hostToken);
     }
 
-    public bool CanAcceptDeltaFrame() => videoQueue.Count < 200;
+    public bool CanAcceptDeltaFrame() => Volatile.Read(ref queuedVideoBytes) < DeltaBackpressureBytes;
 
-    public void SendVideoPacket(byte[] encryptedDatagram)
+    /// 将同一帧的多个加密视频分片合并为极少数 WebSocket 批量帧发送，大幅减少公网帧头与系统调用延迟。
+    public void SendVideoFrame(IReadOnlyList<byte[]> datagrams, bool keyFrame)
     {
-        if (stop.IsCancellationRequested || encryptedDatagram.Length == 0 || encryptedDatagram.Length > 65536) return;
-        var frame = new byte[1 + encryptedDatagram.Length];
-        frame[0] = KindVideo;
-        Buffer.BlockCopy(encryptedDatagram, 0, frame, 1, encryptedDatagram.Length);
-        while (videoQueue.Count >= MaxVideoQueuePackets)
+        if (stop.IsCancellationRequested || datagrams.Count == 0) return;
+        if (keyFrame)
         {
-            if (!videoQueue.TryDequeue(out _)) break;
+            // 新关键帧到来时清空尚未发出的陈旧画面，避免新画面排在旧帧后面产生堆积延迟。
+            while (videoQueue.TryDequeue(out var stale))
+            {
+                Interlocked.Add(ref queuedVideoBytes, -stale.Length);
+            }
         }
-        videoQueue.Enqueue(frame);
+        int index = 0;
+        while (index < datagrams.Count)
+        {
+            int payloadBytes = 0;
+            int end = index;
+            while (end < datagrams.Count)
+            {
+                int len = datagrams[end].Length;
+                if (len == 0 || len > 65535) return;
+                if (end > index && payloadBytes + 2 + len > MaxBatchPayloadBytes) break;
+                payloadBytes += 2 + len;
+                end++;
+            }
+            var frame = new byte[1 + payloadBytes];
+            frame[0] = KindVideoBatch;
+            int offset = 1;
+            for (int i = index; i < end; i++)
+            {
+                var item = datagrams[i];
+                frame[offset++] = (byte)(item.Length >> 8);
+                frame[offset++] = (byte)(item.Length & 0xFF);
+                Buffer.BlockCopy(item, 0, frame, offset, item.Length);
+                offset += item.Length;
+            }
+            while (!keyFrame && Volatile.Read(ref queuedVideoBytes) + frame.Length > MaxVideoQueueBytes)
+            {
+                if (!videoQueue.TryDequeue(out var dropped)) break;
+                Interlocked.Add(ref queuedVideoBytes, -dropped.Length);
+            }
+            videoQueue.Enqueue(frame);
+            Interlocked.Add(ref queuedVideoBytes, frame.Length);
+            index = end;
+        }
         SignalWrite();
     }
 
@@ -201,6 +239,7 @@ public sealed class RelayDataSession : IAsyncDisposable
             }
             if (videoQueue.TryDequeue(out var video))
             {
+                Interlocked.Add(ref queuedVideoBytes, -video.Length);
                 await socket.SendAsync(video, WebSocketMessageType.Binary, true, token).ConfigureAwait(false);
                 continue;
             }

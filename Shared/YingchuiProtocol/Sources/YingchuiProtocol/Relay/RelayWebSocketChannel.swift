@@ -82,7 +82,7 @@ public final class RelayWebSocketChannel: @unchecked Sendable {
             return
         }
         let item = PendingItem(kind: kind, frame: frame, completion: completion)
-        if kind == .video {
+        if kind == .video || kind == .videoBatch {
             // 丢弃最旧的未发视频分片，保证远程画面实时性且绝不阻塞控制流。
             while !videoQueue.isEmpty && (videoQueue.count >= Self.maxVideoQueueCount || videoBytes + frame.count > Self.maxVideoQueueBytes) {
                 let dropped = videoQueue.removeFirst()

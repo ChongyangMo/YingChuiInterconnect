@@ -9,7 +9,7 @@ public sealed class VideoSender : IDisposable
 {
     private const int HeaderSize = 42, PayloadSize = 1130;
     private readonly Socket? socket;
-    private readonly Action<byte[]>? packetSink;
+    private readonly Action<IReadOnlyList<byte[]>, bool>? frameSink;
     private readonly ChaCha20Poly1305 cipher;
     private readonly byte[] streamBytes;
     private readonly byte[] noncePrefix = RandomNumberGenerator.GetBytes(4);
@@ -26,9 +26,9 @@ public sealed class VideoSender : IDisposable
         cipher = new ChaCha20Poly1305(Key);
         streamBytes = StreamID.ToByteArray(bigEndian: true);
     }
-    public VideoSender(Action<byte[]> packetSink)
+    public VideoSender(Action<IReadOnlyList<byte[]>, bool> frameSink)
     {
-        this.packetSink = packetSink ?? throw new ArgumentNullException(nameof(packetSink));
+        this.frameSink = frameSink ?? throw new ArgumentNullException(nameof(frameSink));
         cipher = new ChaCha20Poly1305(Key);
         streamBytes = StreamID.ToByteArray(bigEndian: true);
     }
@@ -37,6 +37,7 @@ public sealed class VideoSender : IDisposable
         if (accessUnit.Length == 0 || accessUnit.Length > 4 * 1024 * 1024) throw new InvalidDataException("视频帧大小无效");
         int count = (accessUnit.Length + PayloadSize - 1) / PayloadSize;
         var id = ++frameID;
+        List<byte[]>? batch = frameSink != null ? new List<byte[]>(count) : null;
         for (int index = 0; index < count; index++)
         {
             int length = Math.Min(PayloadSize, accessUnit.Length - index * PayloadSize);
@@ -55,10 +56,11 @@ public sealed class VideoSender : IDisposable
             noncePrefix.CopyTo(wire, 0);
             BinaryPrimitives.WriteUInt64BigEndian(wire.AsSpan(4), checked(++nonceCounter));
             cipher.Encrypt(wire.AsSpan(0, 12), plain, wire.AsSpan(12, plain.Length), wire.AsSpan(12 + plain.Length, 16));
-            if (packetSink != null) packetSink(wire);
+            if (batch != null) batch.Add(wire);
             else socket!.Send(wire);
             Packets++;
         }
+        if (batch != null) frameSink!(batch, keyFrame);
         Frames++;
     }
     public void Dispose() { cipher.Dispose(); socket?.Dispose(); CryptographicOperations.ZeroMemory(Key); }

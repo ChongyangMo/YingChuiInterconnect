@@ -44,12 +44,13 @@ extension PadConnectionModel {
         videoConfigurationDeadline = nil
         videoConfigurationPending = false
         activeStreamID = streamID
+        let isRelayStream = desiredRelayHostID != nil
         Task { @MainActor [weak self] in
             guard let self, self.wantsStreaming, self.videoRequestID.value == message.id,
                   self.activeStreamID == streamID else { return }
             do {
                 self.activeVideoCodec.set(codec)
-                try self.videoRenderer.configure(streamID: streamID, parameterSets: parameterSets, codec: codec)
+                try self.videoRenderer.configure(streamID: streamID, parameterSets: parameterSets, codec: codec, immediateDisplay: isRelayStream)
                 try self.videoRenderer.cursor.configure(streamID: streamID, state: message.cursorState)
                 self.eventLog.record(message.cursorState == nil ? "当前主机使用视频内光标" : "独立光标已启用：本地即时定位，系统确认后校正")
                 self.videoRenderer.startupTrace = startup

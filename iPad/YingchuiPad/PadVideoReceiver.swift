@@ -63,20 +63,33 @@ final class PadVideoReceiver: @unchecked Sendable {
     func receiveUSB(_ data: Data, generation: UUID) {
         queue.async { [weak self] in
             guard let self, self.receiverGeneration == generation else { return }
-            guard self.videoKey != nil, self.expectedStreamID != nil else {
-                let now = DispatchTime.now().uptimeNanoseconds
-                while let first = self.usbPending.first, now - first.at > 250_000_000 {
-                    self.usbPendingBytes -= first.data.count; self.usbPending.removeFirst()
-                }
-                guard self.usbPendingBytes + data.count <= 1_048_576, self.usbPending.count < 1_024 else {
-                    self.failAndStop("USB 视频启动数据超过暂存限制"); return
-                }
-                self.usbPending.append((now, data)); self.usbPendingBytes += data.count
-                return
-            }
-            if !self.loggedUSB { self.loggedUSB = true; self.eventLog.record("视频接收路径：USB，验证现有视频密钥和流标识") }
-            self.handle(data)
+            self.receiveDirectOnQueue(data)
         }
+    }
+
+    func receiveUSBBatch(_ datagrams: [Data], generation: UUID) {
+        queue.async { [weak self] in
+            guard let self, self.receiverGeneration == generation else { return }
+            for data in datagrams {
+                self.receiveDirectOnQueue(data)
+            }
+        }
+    }
+
+    private func receiveDirectOnQueue(_ data: Data) {
+        guard videoKey != nil, expectedStreamID != nil else {
+            let now = DispatchTime.now().uptimeNanoseconds
+            while let first = usbPending.first, now - first.at > 250_000_000 {
+                usbPendingBytes -= first.data.count; usbPending.removeFirst()
+            }
+            guard usbPendingBytes + data.count <= 1_048_576, usbPending.count < 1_024 else {
+                failAndStop("USB 视频启动数据超过暂存限制"); return
+            }
+            usbPending.append((now, data)); usbPendingBytes += data.count
+            return
+        }
+        if !loggedUSB { loggedUSB = true; eventLog.record("视频接收路径：直传/中继，验证现有视频密钥和流标识") }
+        handle(data)
     }
 
     func start(generation: UUID = UUID()) {

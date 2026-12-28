@@ -9,6 +9,8 @@ final class PadVideoPresentationQueue {
     var onCoalesced: ((CompletedVideoFrame) -> Void)?
     var onClockGap: ((UInt64) -> Void)?
     var onQueueTiming: ((CompletedVideoFrame, UInt64, UInt64, Int, Bool) -> Void)?
+    /// 中继链路关闭多帧平滑排队，解码完成即刻上屏，避免在公网抖动基础上再叠一层 16~50ms 显示等待。
+    var immediateDisplay = false
     private var interactionPolicy = PadInteractionPresentationPolicy()
     private struct Pending {
         let image: CVPixelBuffer
@@ -34,9 +36,10 @@ final class PadVideoPresentationQueue {
         lastActivityUptime = DispatchTime.now().uptimeNanoseconds
         let immediateInteraction = interactionPolicy.consumeFrame(now: lastActivityUptime, hasPendingPictures: !pending.isEmpty)
             && PadVideoPresentationConfiguration.immediateInteraction
-        if !hasPresented || immediateInteraction {
+        if !hasPresented || immediateDisplay || immediateInteraction {
             hasPresented = true
-            onQueueTiming?(frame, lastActivityUptime, lastActivityUptime, 0, immediateInteraction)
+            pending.removeAll()
+            onQueueTiming?(frame, lastActivityUptime, lastActivityUptime, 0, immediateInteraction || immediateDisplay)
             return onDisplay?(image, frame) ?? false
         }
         if pending.count == 3 { onCoalesced?(pending.removeFirst().frame) }

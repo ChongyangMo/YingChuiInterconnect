@@ -36,12 +36,18 @@ extension PadConnectionModel {
                 self.pendingPointerY += y
             }
             guard self.pointerFlushID == nil else { return }
+            let mergeDelayNs: UInt64 = self.desiredRelayHostID != nil ? 16_000_000 : 2_000_000
+            if now >= self.lastPointerFlushUptime, now - self.lastPointerFlushUptime >= mergeDelayNs {
+                // 静止后的首次移动立即发送（前缘触发），仅对连续高频移动做 16ms 合并节流，直接省掉起手延迟。
+                self.controlPipelineMetrics.firstPendingMove = now
+                self.flushPointerDelta()
+                return
+            }
+            let remainingMs = max(1, Int((mergeDelayNs - (now - self.lastPointerFlushUptime) + 999_999) / 1_000_000))
             let flushID = UUID()
             self.pointerFlushID = flushID
             self.controlPipelineMetrics.firstPendingMove = now
-            // 中继链路按 16ms (~60Hz) 合并发送指针位置，避免高频小包堵塞控制隧道；本地预测仍保持 0ms 瞬时响应。
-            let mergeDelayMs = self.desiredRelayHostID != nil ? 16 : 2
-            self.networkQueue.asyncAfter(deadline: .now() + .milliseconds(mergeDelayMs)) { [weak self] in
+            self.networkQueue.asyncAfter(deadline: .now() + .milliseconds(remainingMs)) { [weak self] in
                 guard let self, self.connectionEpoch.value == epoch, self.pointerFlushID == flushID else { return }
                 self.flushPointerDelta()
             }
@@ -120,6 +126,7 @@ extension PadConnectionModel {
 
     func flushPointerDelta() {
         pointerFlushID = nil
+        lastPointerFlushUptime = DispatchTime.now().uptimeNanoseconds
         if let first = controlPipelineMetrics.firstPendingMove {
             controlPipelineMetrics.mergeWait.record(from: first, to: DispatchTime.now().uptimeNanoseconds)
             controlPipelineMetrics.firstPendingMove = nil
