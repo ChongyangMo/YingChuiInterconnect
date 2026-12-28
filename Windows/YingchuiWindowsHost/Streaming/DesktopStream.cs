@@ -10,14 +10,15 @@ public sealed class DesktopStream : IAsyncDisposable
 {
     private readonly NativeCapture capture = new();
     private readonly VideoSender sender;
+    private readonly bool isRelay;
     private Task? running;
     private bool configured, stopping;
     private byte[]? sps, pps;
     private readonly TaskCompletionSource firstFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Guid ID => sender.StreamID;
     public string? CaptureTargetID { get; private set; }
-    public DesktopStream(IPAddress target, int port) => sender = new(target, port);
-    public DesktopStream(Action<byte[]> relayVideoSink) => sender = new(relayVideoSink);
+    public DesktopStream(IPAddress target, int port) { sender = new(target, port); isRelay = false; }
+    public DesktopStream(Action<byte[]> relayVideoSink) { sender = new(relayVideoSink); isRelay = true; }
     public async Task StartAsync(WireMessage request, HostSettings settings, WindowsCursor cursor, WindowsInput input,
         Func<Dictionary<string, object?>, Task> send, HostLog log, CancellationToken token, string? windowLayoutStatus = null)
     {
@@ -25,6 +26,12 @@ public sealed class DesktopStream : IAsyncDisposable
         int height = Math.Min(request.Integer("height"), settings.MaxHeight);
         int fps = Math.Min(request.Integer("frameRate"), settings.MaxFrameRate);
         int bitrate = Math.Min(request.Integer("bitRate"), settings.MaxBitRate);
+        if (isRelay)
+        {
+            // 公网中继限制码率，避免单关键帧过大触发队列截断与公网拥塞。
+            bitrate = Math.Min(bitrate, 8_000_000);
+            fps = Math.Min(fps, 60);
+        }
         if (width < 2 || height < 2 || fps < 15 || bitrate < 1000000) throw new InvalidDataException("视频请求参数无效");
         if (request.Text("displayMode") == "extended") throw new InvalidDataException("Windows 当前版本仅支持控制本机桌面");
         var parameters = request.Json.GetProperty("videoCapabilities").EnumerateArray();

@@ -59,7 +59,35 @@ public sealed class HostServer : IAsyncDisposable
         finally { await session.DisposeAsync(); lock (gate) { sessions.Remove(session); if (controller == session) controller = null; } StateChanged?.Invoke(); }
     }
     public bool Claim(HostSession session)
-    { lock (gate) { if (controller != null && controller != session) return false; controller = session; return true; } }
+    {
+        HostSession? superseded = null;
+        lock (gate)
+        {
+            if (controller != null && controller != session)
+            {
+                if (session.IsAuthorized && !string.IsNullOrEmpty(session.DeviceID) &&
+                    string.Equals(controller.DeviceID, session.DeviceID, StringComparison.OrdinalIgnoreCase))
+                {
+                    superseded = controller;
+                    controller = session;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                controller = session;
+            }
+        }
+        if (superseded != null)
+        {
+            Log.Write("同一可信设备已建立新连接，正在接管控制并结束旧会话");
+            superseded.Close();
+        }
+        return true;
+    }
     public bool IsController(HostSession session) { lock (gate) return controller == session; }
     public string? TryPair(string remoteAddress, string deviceID, string code)
     {

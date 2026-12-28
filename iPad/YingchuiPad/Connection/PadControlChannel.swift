@@ -260,7 +260,7 @@ extension PadConnectionModel {
         case "credential_store_failed":
             status = "Mac 无法保存配对凭据，请检查钥匙串后重试"
         case "controller_busy":
-            finishStreamingFailure("Mac 正由其他设备控制")
+            finishStreamingFailure(errorMessage ?? "电脑正由其他设备控制")
             return
         case "stream_stopped_by_host":
             finishStreamingFailure("Mac 已停止回传并恢复显示器")

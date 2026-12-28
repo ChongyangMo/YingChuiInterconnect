@@ -23,13 +23,13 @@ public sealed class RelayDataSession : IAsyncDisposable
     private readonly Action<int> onLocalPortBound;
     private readonly Action<string, int?> onClosed;
 
-    private readonly Channel<byte[]> priorityQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(256)
+    private readonly Channel<byte[]> priorityQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(512)
     {
         SingleReader = true,
         SingleWriter = false,
         FullMode = BoundedChannelFullMode.Wait
     });
-    private readonly Channel<byte[]> videoQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(192)
+    private readonly Channel<byte[]> videoQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(4096)
     {
         SingleReader = true,
         SingleWriter = false,

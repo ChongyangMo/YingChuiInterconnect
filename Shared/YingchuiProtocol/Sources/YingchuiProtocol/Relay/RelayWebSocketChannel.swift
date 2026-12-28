@@ -13,8 +13,8 @@ public final class RelayWebSocketChannel: @unchecked Sendable {
     }
 
     private static let maxPriorityBytes = 1_048_576
-    private static let maxVideoQueueCount = 192
-    private static let maxVideoQueueBytes = 2_097_152
+    private static let maxVideoQueueCount = 4_096
+    private static let maxVideoQueueBytes = 8_388_608
 
     private let task: URLSessionWebSocketTask
     private let queue: DispatchQueue

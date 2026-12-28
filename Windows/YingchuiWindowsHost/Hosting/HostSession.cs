@@ -23,6 +23,8 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
     private Task? cursorLoop;
     private CancellationTokenSource? cursorStop;
     public Task Completion => completed.Task;
+    public string? DeviceID => deviceID;
+    public bool IsAuthorized => authorized;
     private IPEndPoint RemoteEndPoint => (IPEndPoint)client.Client.RemoteEndPoint!;
     private IPAddress Address => RemoteEndPoint.Address;
     public async Task RunAsync(CancellationToken serverToken)
