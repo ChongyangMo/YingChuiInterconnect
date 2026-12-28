@@ -34,8 +34,18 @@ public static class CaptureTargets
     public static CaptureTarget Select(string preference, string? requested)
     {
         var targets = Enumerate();
-        string? id = requested ?? (preference == "native" ? "native" : targets.FirstOrDefault(target => target.Bounds.Primary)?.ID);
-        return targets.SingleOrDefault(target => target.ID == id)
-            ?? throw new InvalidDataException("所选显示器已断开，请重新选择显示器");
+        if (!string.IsNullOrEmpty(requested))
+        {
+            return targets.SingleOrDefault(target => target.ID == requested)
+                ?? throw new InvalidDataException("所选显示器已断开，请重新选择显示器");
+        }
+        if (preference == "native")
+        {
+            var nativeTarget = targets.SingleOrDefault(target => target.ID == "native");
+            if (nativeTarget != null) return nativeTarget;
+        }
+        return targets.FirstOrDefault(target => target.Bounds.Primary)
+            ?? targets.FirstOrDefault()
+            ?? throw new InvalidDataException("未找到可用的 Windows 显示器");
     }
 }
