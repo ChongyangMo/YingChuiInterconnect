@@ -1,6 +1,8 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using YingchuiWindowsHost.Discovery;
+using YingchuiWindowsHost.Relay;
 using YingchuiWindowsHost.Security;
 
 namespace YingchuiWindowsHost.Hosting;
@@ -19,20 +21,25 @@ public sealed class HostServer : IAsyncDisposable
     public HostLog Log { get; }
     public Display.DesktopWindowTransfer WindowTransfer { get; }
     public Display.AutomaticWindowLayout WindowLayout { get; }
+    public RelayHostClient Relay { get; }
     public string Name { get; } = System.Net.Dns.GetHostName() + " Windows";
     public string PairingCode { get; private set; } = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
     private DateTimeOffset codeCreated = DateTimeOffset.UtcNow;
     public event Action? StateChanged;
     public HostServer(HostSettings settings, HostIdentity identity, HostLog log)
     { Settings = settings; Identity = identity; Log = log; WindowTransfer = new(log, AppContext.BaseDirectory);
-      WindowLayout = new(WindowTransfer, log); listener = new(settings.Bind, settings.Port); }
+      WindowLayout = new(WindowTransfer, log);
+      Relay = new(settings, identity.HostID, Name, log, AppContext.BaseDirectory);
+      Relay.StateChanged += () => StateChanged?.Invoke();
+      listener = new(settings.Bind, settings.Port); }
     public async Task RunAsync()
     {
         await WindowLayout.RecoverAsync();
         listener.Start(8);
         advertisement = new(Name, Identity.HostID, Settings.Port);
         await advertisement.Ready.WaitAsync(TimeSpan.FromSeconds(10), stop.Token);
-        Log.Write($"Windows 主机已启动，控制端口 {Settings.Port}，局域网广播已就绪");
+        Relay.Start();
+        Log.Write($"Windows 主机已启动，控制端口 {Settings.Port}，局域网与远程中继已就绪");
         while (!stop.IsCancellationRequested)
         {
             var client = await listener.AcceptTcpClientAsync(stop.Token).ConfigureAwait(false);
@@ -79,9 +86,11 @@ public sealed class HostServer : IAsyncDisposable
         foreach (var session in current) session.Close();
         RefreshCode(); await Task.CompletedTask;
     }
+    public Action<byte[]>? GetRelayVideoSink(IPEndPoint remoteEndPoint) => Relay.GetVideoSink(remoteEndPoint);
     public async ValueTask DisposeAsync()
     {
         stop.Cancel(); listener.Stop(); advertisement?.Dispose();
+        await Relay.DisposeAsync().ConfigureAwait(false);
         HostSession[] current; lock (gate) current = sessions.ToArray();
         foreach (var session in current) session.Close();
         await Task.WhenAll(current.Select(s => s.Completion)).ConfigureAwait(false);

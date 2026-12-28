@@ -39,6 +39,9 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
     @Published var isLaunchAtLoginEnabled: Bool
     @Published var launchAtLoginStatusText: String
     @Published var didRebuildTLSIdentity = false
+    @Published var relayOnline = false
+    @Published var relayRemoteCode = ""
+    @Published var relayStatusText = ""
 
     static let trustedDeviceTokensKey = "YingchuiTrustedDeviceTokens"
     static let secureStoreService = "com.yingchui.interconnect.mac"
@@ -49,6 +52,7 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
     @MainActor weak var linkedAccount: AccountModel?
     let networkQueue = DispatchQueue(label: "com.yingchui.mac.host")
     lazy var usbHost = MacUSBHostManager(queue: networkQueue, log: eventLog)
+    lazy var relayHost = MacRelayHostManager(queue: networkQueue, log: eventLog)
     let eventLog = DiagnosticEventLog(
         subsystem: "com.yingchui.interconnect.mac",
         category: "主机"
@@ -192,6 +196,15 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
             self?.handleNetworkPathUpdate(state)
         }
 
+        relayHost.onStatusChanged = { [weak self] status in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.relayOnline = status.online
+                self.relayRemoteCode = status.remoteCode
+                self.relayStatusText = status.statusText
+            }
+        }
+
         networkQueue.async { [weak self] in
             self?.startOnNetworkQueue()
         }
@@ -259,6 +272,18 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
             self?.statusText = message
             self?.portText = "—"
         }
+    }
+
+    @MainActor
+    func rotateRelayRemoteCode() {
+        relayHost.rotateRemoteCode()
+    }
+
+    @MainActor
+    func copyRelayRemoteCode() {
+        guard !relayRemoteCode.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(RelayRemoteCode.format(relayRemoteCode), forType: .string)
     }
 }
 

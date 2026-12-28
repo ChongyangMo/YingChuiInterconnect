@@ -10,11 +10,15 @@ extension PadConnectionModel {
     func forgetAllHostTrust() {
         networkQueue.async { [weak self] in
             guard let self else { return }
+            self.desiredRelayHostID = nil
             self.desiredEndpoint = nil
             self.wantsStreaming = false
             self.disconnectOnNetworkQueue()
             do {
                 try self.trustStore.removeAll()
+                self.savedHostsStore.removeAll()
+                self.relayDiscoveredHosts = []
+                self.publishDiscoveredRoutes()
                 self.credentialStoreErrorText = nil
             } catch {
                 self.failTrust("重置全部配对信息失败：\(error.localizedDescription)", storageFailure: true)
@@ -40,11 +44,15 @@ extension PadConnectionModel {
         guard let connectedHostKey else { return }
         networkQueue.async { [weak self] in
             guard let self else { return }
+            self.desiredRelayHostID = nil
             self.desiredEndpoint = nil
             self.wantsStreaming = false
             self.disconnectOnNetworkQueue()
             do {
                 try self.trustStore.remove(hostID: connectedHostKey)
+                self.savedHostsStore.remove(hostID: connectedHostKey)
+                self.relayDiscoveredHosts.removeAll { $0.hostID == connectedHostKey }
+                self.publishDiscoveredRoutes()
                 self.credentialStoreErrorText = nil
             } catch {
                 self.failTrust("清除配对信息失败：\(error.localizedDescription)", storageFailure: true)
@@ -228,6 +236,7 @@ extension PadConnectionModel {
 
     func failTrust(_ reason: String, storageFailure: Bool = false) {
         if storageFailure { credentialStoreErrorText = reason }
+        desiredRelayHostID = nil
         desiredEndpoint = nil
         wantsStreaming = false
         disconnectOnNetworkQueue()

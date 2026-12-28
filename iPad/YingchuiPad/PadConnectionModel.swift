@@ -11,6 +11,7 @@ struct DiscoveredHost: Identifiable, Hashable {
     let name: String
     let hostID: String
     var platform: RemoteHostPlatform = .mac
+    var isRelay: Bool = false
 
     var id: String { hostID }
     var endpointDescription: String { endpoint.debugDescription }
@@ -163,6 +164,13 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
     var pendingCertificateFingerprint: String?
     var pendingConnectionFailureReason: String?
     var desiredEndpoint: NWEndpoint?
+    let savedHostsStore = PadSavedHostsStore()
+    var relayService: PadRelayService?
+    var relayDiscoveredHosts: [DiscoveredHost] = []
+    var desiredRelayHostID: String?
+    var desiredRelayHostName: String?
+    var desiredRelayHostPlatform: RemoteHostPlatform = .mac
+    var activeRelaySessionToken: UUID?
     var usbService: PadUSBService?
     var usbDiscoveredHosts: [UUID: DiscoveredHost] = [:]
     var networkDiscoveredHosts: [DiscoveredHost] = []
@@ -254,6 +262,7 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
         }
         networkQueue.async { [weak self] in
             self?.configureUSBService()
+            self?.configureRelayService()
             self?.startBrowsingOnNetworkQueue()
         }
     }
@@ -261,6 +270,8 @@ final class PadConnectionModel: ObservableObject, @unchecked Sendable {
     deinit {
         connectionDeadlineWorkItem?.cancel()
         browser?.cancel()
+        relayService?.stopPolling()
+        relayService?.closeActiveSession()
         connection?.cancel()
         pingTimer?.cancel()
         reconnectWorkItem?.cancel()

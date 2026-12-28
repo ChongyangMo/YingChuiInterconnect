@@ -10,3 +10,7 @@ max_frame_rate=60
 max_bit_rate=30000000
 capture=auto
 encoder=auto
+
+[relay]
+enabled=true
+server=https://link.intrying.com

@@ -17,6 +17,7 @@ public sealed class DesktopStream : IAsyncDisposable
     public Guid ID => sender.StreamID;
     public string? CaptureTargetID { get; private set; }
     public DesktopStream(IPAddress target, int port) => sender = new(target, port);
+    public DesktopStream(Action<byte[]> relayVideoSink) => sender = new(relayVideoSink);
     public async Task StartAsync(WireMessage request, HostSettings settings, WindowsCursor cursor, WindowsInput input,
         Func<Dictionary<string, object?>, Task> send, HostLog log, CancellationToken token, string? windowLayoutStatus = null)
     {

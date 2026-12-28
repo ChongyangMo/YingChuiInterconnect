@@ -38,7 +38,8 @@ extension PadConnectionModel {
     }
 
     func publishDiscoveredRoutes() {
-        var hosts = Dictionary(networkDiscoveredHosts.map { ($0.hostID, $0) }, uniquingKeysWith: { _, last in last })
+        var hosts = Dictionary(relayDiscoveredHosts.map { ($0.hostID, $0) }, uniquingKeysWith: { _, last in last })
+        for host in networkDiscoveredHosts { hosts[host.hostID] = host }
         for host in usbDiscoveredHosts.values { hosts[host.hostID] = host }
         let merged = hosts.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         refreshDesiredEndpoint(from: merged)

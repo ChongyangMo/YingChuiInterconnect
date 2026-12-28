@@ -21,6 +21,7 @@ struct ContentView: View {
             header
             metrics
             pairingCode
+            relayCodeBar
             tlsRecoveryNotice
             permissions
             if let name = host.activeControllerName { Text("\(name) 正在控制").font(.caption).foregroundStyle(.secondary) }
@@ -99,6 +100,31 @@ struct ContentView: View {
             .padding(.vertical, 5)
         }
         .accessibilityValue(host.pairingCodeText)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var relayCodeBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "globe")
+                .foregroundStyle(host.relayOnline ? .green : .secondary)
+                .accessibilityHidden(true)
+            Text(host.relayRemoteCode.isEmpty ? (host.relayStatusText.isEmpty ? "中继未连接" : host.relayStatusText) : RelayRemoteCode.format(host.relayRemoteCode))
+                .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                .foregroundStyle(host.relayRemoteCode.isEmpty ? .secondary : .primary)
+            Spacer()
+            if !host.relayRemoteCode.isEmpty {
+                Button("复制", systemImage: "doc.on.doc") { host.copyRelayRemoteCode() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.yingchuiPlain)
+                    .help("复制远程码")
+                Button("刷新", systemImage: "arrow.clockwise") { host.rotateRelayRemoteCode() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.yingchuiPlain)
+                    .help("刷新远程码")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
     }
 

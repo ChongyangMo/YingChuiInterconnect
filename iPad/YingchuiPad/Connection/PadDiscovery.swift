@@ -16,11 +16,15 @@ extension PadConnectionModel {
             // 用户主动刷新时仍可查找其他电脑；正常回传不持续搜索。
             self.discoveryPausedForConnection = false
             self.startBrowsingOnNetworkQueue()
+            self.relayService?.refreshNow()
         }
     }
 
     func startBrowsingOnNetworkQueue() {
-        if !isInBackgroundState.value { usbService?.start() }
+        if !isInBackgroundState.value {
+            usbService?.start()
+            relayService?.startPolling()
+        }
         guard browser == nil, !isInBackgroundState.value, !discoveryPausedForConnection else { return }
         let parameters = PeerNetworkTransport.discovery()
         let newBrowser = NWBrowser(
@@ -117,8 +121,11 @@ extension PadConnectionModel {
     }
 
     func refreshDesiredEndpoint(from hosts: [DiscoveredHost]) {
-        guard desiredEndpoint != nil, let id = connectedHostKey,
-              let host = hosts.first(where: { $0.hostID == id }) else { return }
+        guard let id = connectedHostKey,
+              let host = hosts.first(where: { $0.hostID == id }),
+              !host.isRelay else { return }
+        guard desiredEndpoint != nil || desiredRelayHostID != nil else { return }
+        desiredRelayHostID = nil
         desiredEndpoint = PeerNetworkTransport.reconnectEndpoint(host.endpoint)
         if connection == nil { scheduleReconnectIfNeeded() }
     }

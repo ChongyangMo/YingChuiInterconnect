@@ -12,7 +12,6 @@ extension PadConnectionModel {
         networkQueue.async { [weak self] in
             guard let self else { return }
             self.startBrowsingOnNetworkQueue()
-            guard let endpoint = self.desiredEndpoint else { return }
             if self.connection != nil {
                 self.startPingTimer()
                 self.sendPingOnNetworkQueue()
@@ -22,6 +21,14 @@ extension PadConnectionModel {
                 }
                 return
             }
+            if let relayHostID = self.desiredRelayHostID {
+                self.reconnectWorkItem?.cancel()
+                self.reconnectWorkItem = nil
+                self.publishStatus("已回到前台，正在通过中继恢复连接")
+                self.openRelaySessionOnNetworkQueue(hostID: relayHostID, remoteCode: nil, selection: self.connectionSelection.value)
+                return
+            }
+            guard let endpoint = self.desiredEndpoint else { return }
             self.reconnectWorkItem?.cancel()
             self.reconnectWorkItem = nil
             self.publishStatus("已回到前台，正在恢复连接")
@@ -48,12 +55,17 @@ extension PadConnectionModel {
             // 锁屏前关闭控制连接，不能只发 streamStop 后让占用残留到心跳超时。
             self.stopBrowsingOnNetworkQueue()
             self.usbService?.stop()
+            self.relayService?.stopPolling()
             self.disconnectOnNetworkQueue()
         }
     }
 
     @MainActor
     func connect(to host: DiscoveredHost) {
+        if host.isRelay {
+            connectViaRelay(hostID: host.hostID, name: host.name, platform: host.platform)
+            return
+        }
         enterFullScreenAfterConnection = false
         shouldPresentFullScreen = false
         let selection = UUID()
@@ -91,6 +103,7 @@ extension PadConnectionModel {
                 guard let self, self.connectedHostKey == host.hostID else { return }
                 self.canResetCurrentHostTrust = hasSavedTrust
             }
+            self.desiredRelayHostID = nil
             self.desiredEndpoint = PeerNetworkTransport.reconnectEndpoint(host.endpoint)
             self.reconnectAttempt = 0
             self.reconnectWorkItem?.cancel()
@@ -141,6 +154,7 @@ extension PadConnectionModel {
         videoLatencySamples.reset()
         networkQueue.async { [weak self] in
             guard let self, self.connectionSelection.value == selection else { return }
+            self.desiredRelayHostID = nil
             self.desiredEndpoint = nil
             self.reconnectWorkItem?.cancel()
             self.reconnectWorkItem = nil
@@ -186,17 +200,24 @@ extension PadConnectionModel {
     }
 
     func scheduleReconnectIfNeeded() {
-        guard !isInBackgroundState.value, desiredEndpoint != nil, connection == nil, reconnectWorkItem == nil else { return }
+        guard !isInBackgroundState.value,
+              (desiredEndpoint != nil || desiredRelayHostID != nil),
+              connection == nil, reconnectWorkItem == nil else { return }
         let attempt = reconnectAttempt
         reconnectAttempt += 1
         let delay = min(8.0, pow(2.0, Double(min(attempt, 3))))
         publishStatus("连接中断，\(Int(delay)) 秒后自动重连")
         let epoch = connectionEpoch.value
+        let selection = connectionSelection.value
         let workItem = DispatchWorkItem { [weak self] in
             guard let self, self.connectionEpoch.value == epoch else { return }
             self.reconnectWorkItem = nil
-            guard !self.isInBackgroundState.value, self.connection == nil, let endpoint = self.desiredEndpoint else { return }
-            self.connectOnNetworkQueue(to: endpoint)
+            guard !self.isInBackgroundState.value, self.connection == nil else { return }
+            if let relayHostID = self.desiredRelayHostID {
+                self.openRelaySessionOnNetworkQueue(hostID: relayHostID, remoteCode: nil, selection: selection)
+            } else if let endpoint = self.desiredEndpoint {
+                self.connectOnNetworkQueue(to: endpoint)
+            }
         }
         reconnectWorkItem = workItem
         networkQueue.asyncAfter(deadline: .now() + delay, execute: workItem)

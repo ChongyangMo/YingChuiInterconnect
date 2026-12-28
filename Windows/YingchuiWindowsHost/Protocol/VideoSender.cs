@@ -8,7 +8,8 @@ namespace YingchuiWindowsHost.Protocol;
 public sealed class VideoSender : IDisposable
 {
     private const int HeaderSize = 42, PayloadSize = 1130;
-    private readonly Socket socket;
+    private readonly Socket? socket;
+    private readonly Action<byte[]>? packetSink;
     private readonly ChaCha20Poly1305 cipher;
     private readonly byte[] streamBytes;
     private readonly byte[] noncePrefix = RandomNumberGenerator.GetBytes(4);
@@ -22,6 +23,12 @@ public sealed class VideoSender : IDisposable
     {
         socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { SendBufferSize = 1024 * 1024, SendTimeout = 1000 };
         socket.Connect(new IPEndPoint(address, port));
+        cipher = new ChaCha20Poly1305(Key);
+        streamBytes = StreamID.ToByteArray(bigEndian: true);
+    }
+    public VideoSender(Action<byte[]> packetSink)
+    {
+        this.packetSink = packetSink ?? throw new ArgumentNullException(nameof(packetSink));
         cipher = new ChaCha20Poly1305(Key);
         streamBytes = StreamID.ToByteArray(bigEndian: true);
     }
@@ -48,9 +55,11 @@ public sealed class VideoSender : IDisposable
             noncePrefix.CopyTo(wire, 0);
             BinaryPrimitives.WriteUInt64BigEndian(wire.AsSpan(4), checked(++nonceCounter));
             cipher.Encrypt(wire.AsSpan(0, 12), plain, wire.AsSpan(12, plain.Length), wire.AsSpan(12 + plain.Length, 16));
-            socket.Send(wire); Packets++;
+            if (packetSink != null) packetSink(wire);
+            else socket!.Send(wire);
+            Packets++;
         }
         Frames++;
     }
-    public void Dispose() { cipher.Dispose(); socket.Dispose(); CryptographicOperations.ZeroMemory(Key); }
+    public void Dispose() { cipher.Dispose(); socket?.Dispose(); CryptographicOperations.ZeroMemory(Key); }
 }

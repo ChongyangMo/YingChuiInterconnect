@@ -23,7 +23,8 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
     private Task? cursorLoop;
     private CancellationTokenSource? cursorStop;
     public Task Completion => completed.Task;
-    private IPAddress Address => ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
+    private IPEndPoint RemoteEndPoint => (IPEndPoint)client.Client.RemoteEndPoint!;
+    private IPAddress Address => RemoteEndPoint.Address;
     public async Task RunAsync(CancellationToken serverToken)
     {
         using var token = CancellationTokenSource.CreateLinkedTokenSource(serverToken, closed.Token);
@@ -99,7 +100,8 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
                 await StopStreamAsync();
                 int port = message.Integer("videoPort");
                 if (port is < 1 or > 65535) throw new InvalidDataException("视频端口无效");
-                var candidate = new DesktopStream(Address, port);
+                var relaySink = host.GetRelayVideoSink(RemoteEndPoint);
+                var candidate = relaySink != null ? new DesktopStream(relaySink) : new DesktopStream(Address, port);
                 stream = candidate;
                 try
                 {

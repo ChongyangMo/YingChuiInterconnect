@@ -13,6 +13,7 @@ struct PadHostSidebar: View {
     var isVIP = false
     var isAccountPresented = false
     var onAccount: () -> Void = {}
+    var onRemoteConnect: () -> Void = {}
 
     var body: some View {
         List {
@@ -41,7 +42,9 @@ struct PadHostSidebar: View {
         }
         .navigationTitle("鹰锤互联")
         .toolbar {
-            ToolbarItem {
+            ToolbarItemGroup {
+                Button("远程连接", systemImage: "globe", action: onRemoteConnect)
+                    .buttonStyle(.yingchuiPlain)
                 Button("重新扫描", systemImage: "arrow.clockwise", action: onRefresh)
                     .buttonStyle(.yingchuiPlain)
             }
@@ -59,6 +62,12 @@ struct PadHostSidebar: View {
                     .font(.headline)
                     .lineLimit(2)
                 Spacer(minLength: 4)
+                if host.isRelay {
+                    Image(systemName: "globe")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("远程中继")
+                }
                 Image(systemName: selected ? "checkmark" : "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(selected ? Color.accentColor : .secondary)

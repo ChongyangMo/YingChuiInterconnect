@@ -4,12 +4,18 @@ import YingchuiProtocol
 extension PadConnectionModel {
     @MainActor
     func quickConnect() {
-        guard let lastHostID,
-              let host = discoveredHosts.first(where: { $0.hostID == lastHostID }) else {
-            discoveryStatus = "上次的 Mac 不在线，请检查 Mac 和局域网"
+        guard let lastHostID else {
+            discoveryStatus = "尚未配对过电脑"
             return
         }
-        connect(to: host)
+        if let host = discoveredHosts.first(where: { $0.hostID == lastHostID }) {
+            connect(to: host)
+            enterFullScreenAfterConnection = true
+            return
+        }
+        let saved = savedHostsStore.all().first(where: { $0.hostID == lastHostID.uppercased() })
+        let platform = RemoteHostPlatform(rawValue: saved?.platform ?? "mac") ?? .mac
+        connectViaRelay(hostID: lastHostID.uppercased(), name: lastHostName ?? saved?.name ?? "电脑", platform: platform)
         enterFullScreenAfterConnection = true
     }
 
@@ -20,6 +26,8 @@ extension PadConnectionModel {
         lastHostName = connectedHostName
         UserDefaults.standard.set(connectedHostKey, forKey: "YingchuiLastHostID")
         UserDefaults.standard.set(connectedHostName, forKey: "YingchuiLastHostName")
+        savedHostsStore.save(hostID: connectedHostKey, name: connectedHostName, platform: hostCapabilities.platform)
+        relayService?.refreshNow()
         if enterFullScreenAfterConnection { wantsStreaming = true }
     }
 
@@ -30,12 +38,18 @@ extension PadConnectionModel {
             startStreaming()
             return
         }
-        guard let hostID = connectedHostKey,
-              let host = discoveredHosts.first(where: { $0.hostID == hostID }) else {
-            streamStatusText = "Mac 不在线，请检查 Mac 和局域网"
+        guard let hostID = connectedHostKey else {
+            streamStatusText = "电脑不在线，请检查网络后重试"
             return
         }
-        connect(to: host)
+        if let host = discoveredHosts.first(where: { $0.hostID == hostID }) {
+            connect(to: host)
+            enterFullScreenAfterConnection = true
+            return
+        }
+        let saved = savedHostsStore.all().first(where: { $0.hostID == hostID.uppercased() })
+        let platform = RemoteHostPlatform(rawValue: saved?.platform ?? hostCapabilities.platform.rawValue) ?? hostCapabilities.platform
+        connectViaRelay(hostID: hostID.uppercased(), name: connectedHostName ?? saved?.name ?? "电脑", platform: platform)
         enterFullScreenAfterConnection = true
     }
 

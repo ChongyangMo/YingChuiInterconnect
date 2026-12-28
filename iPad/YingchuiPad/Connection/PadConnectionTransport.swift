@@ -89,7 +89,11 @@ extension PadConnectionModel {
         newConnection.start(queue: networkQueue)
     }
 
-    func disconnectOnNetworkQueue() {
+    func disconnectOnNetworkQueue(keepRelaySession: Bool = false) {
+        if !keepRelaySession {
+            activeRelaySessionToken = nil
+            relayService?.closeActiveSession()
+        }
         connectionRouteFallbackWorkItem?.cancel()
         connectionRouteFallbackWorkItem = nil
         connectionAllowsPeerToPeer = false

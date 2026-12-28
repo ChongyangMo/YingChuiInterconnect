@@ -29,7 +29,8 @@ extension MacHostModel {
             codec: operatingPoint.codec,
             h264FallbackFrameRate: fallbackFrameRate,
             receiverUsesWiFi: message.receiverUsesWiFi,
-            mediaPacketSink: usbHost.mediaSink(remoteEndpoint: session.remoteEndpoint),
+            mediaPacketSink: usbHost.mediaSink(remoteEndpoint: session.remoteEndpoint)
+                ?? relayHost.mediaSink(remoteEndpoint: session.remoteEndpoint),
             videoKey: videoKey,
             displayID: virtualSession.displayID,
             separatesCursor: cursorState != nil,

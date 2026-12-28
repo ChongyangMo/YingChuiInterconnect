@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var model = PadConnectionModel()
     @StateObject private var account = AccountModel()
     @State private var showAccount = false
+    @State private var showRemoteConnect = false
     @State private var showKeyboard = false
     @State private var pairingCode = ""
     @State private var isVideoFullScreen = false
@@ -34,7 +35,8 @@ struct ContentView: View {
                 accountName: account.user?.displayName,
                 isVIP: account.user?.vip == true,
                 isAccountPresented: showAccount,
-                onAccount: { showAccount = true }
+                onAccount: { showAccount = true },
+                onRemoteConnect: { showRemoteConnect = true }
             )
         } detail: {
             Group {
@@ -64,6 +66,12 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAccount) {
             PadAccountSheet(account: account)
+        }
+        .sheet(isPresented: $showRemoteConnect) {
+            PadRemoteConnectSheet(model: model) {
+                showSettings = false
+                preferredCompactColumn = .detail
+            }
         }
         .task {
             if NSClassFromString("XCTestCase") == nil { model.bindAccount(account); account.restoreOnce() }

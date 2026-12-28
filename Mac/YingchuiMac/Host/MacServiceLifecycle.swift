@@ -79,6 +79,7 @@ extension MacHostModel {
 
     func stopOnNetworkQueue(publish: Bool) {
         usbHost.stop()
+        relayHost.stop()
         pairingTimer?.cancel()
         pairingTimer = nil
         listenerRetryWorkItem?.cancel()
@@ -108,7 +109,10 @@ extension MacHostModel {
         switch state {
         case .ready:
             listenerRetryAttempt = 0
-            if let port = listener.port { usbHost.start(hostID: hostID, listenerPort: port) }
+            if let port = listener.port {
+                usbHost.start(hostID: hostID, listenerPort: port)
+                relayHost.start(hostID: hostID, listenerPort: port)
+            }
             eventLog.record("附近设备服务已就绪，支持局域网与无线直连")
             let port = listener.port.map { String($0.rawValue) } ?? "自动"
             Task { @MainActor [weak self] in
@@ -118,6 +122,7 @@ extension MacHostModel {
             }
         case .failed(let error):
             usbHost.stop()
+            relayHost.stop()
             listener.stateUpdateHandler = nil
             listener.newConnectionHandler = nil
             listener.cancel()
