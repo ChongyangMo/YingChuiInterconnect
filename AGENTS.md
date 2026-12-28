@@ -1,6 +1,5 @@
 # 项目协作约定
 
-- **【最高优先级铁律】全平台 OpenAPI 契约优先**：凡涉及与鹰锤NAS 服务端或跨端 HTTP 接口交互的功能，必须优先严格遵守 `../YingChuiNAS/docs/OpenAPI_设计规范.md`，以 `../YingChuiNAS/docs/openapi.json` 作为唯一接口与数据模型真源，禁止私自约定未入契约的隐藏接口或字段。
 - 所有前端设计、审查与改进以 Impeccable 为主技能。入口：`/Users/chongyang/.codex/skills/impeccable/SKILL.md`。用户已明确将本项目从 UI UX Pro Max 切换到 Impeccable。
 - 登录后账户页按用户后续要求试用 Taste Skill 的 `minimalist-ui`（`/Users/chongyang/.codex/skills/minimalist-skill/SKILL.md`），优先紧凑、平面、轻量控件。`high-end-visual-design` 中的大胶囊、嵌套卡片和夸张留白与用户要求冲突，不套用。
 - 先检查现有界面与真实状态，按任务选择精简、布局、交互或审查流程；保持 macOS / iPadOS 原生控件与习惯，不能照搬网页组件。
