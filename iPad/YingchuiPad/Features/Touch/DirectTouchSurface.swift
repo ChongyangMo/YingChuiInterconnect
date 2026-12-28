@@ -7,12 +7,15 @@ struct DirectTouchSurface: UIViewRepresentable {
     let streamID: UUID?
     let enabled: Bool
     var allowsLeftEdgeReveal = true
+    var pointTransform: ((CGPoint) -> CGPoint)? = nil
+    var onPinch: ((PadPinchPhase, CGFloat, CGPoint) -> Void)? = nil
     let onSend: (RemoteTouchInput) -> Void
 
     func makeUIView(context: Context) -> DirectTouchView { DirectTouchView() }
     func updateUIView(_ view: DirectTouchView, context: Context) {
         view.configure(aspectRatio: aspectRatio, streamID: streamID, enabled: enabled,
-                       allowsLeftEdgeReveal: allowsLeftEdgeReveal, onSend: onSend)
+                       allowsLeftEdgeReveal: allowsLeftEdgeReveal,
+                       pointTransform: pointTransform, onPinch: onPinch, onSend: onSend)
     }
     static func dismantleUIView(_ view: DirectTouchView, coordinator: Void) { view.cancelInteraction() }
 }
@@ -21,7 +24,12 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     let interaction = DirectTouchInteraction()
     private var streamID: UUID?
     private var dragSuppressed = false
+    private var isPinching = false
     private var scrollAnchor: CGPoint?
+    private var pointTransform: ((CGPoint) -> CGPoint)?
+    private var onPinch: ((PadPinchPhase, CGFloat, CGPoint) -> Void)?
+    private weak var pinchRecognizer: UIPinchGestureRecognizer?
+    private weak var twoFingerScrollRecognizer: UIPanGestureRecognizer?
     private lazy var fingerPan = DirectTouchFingerPan(interaction: interaction)
     private var tapUsesFinger = true
     private var scrollTicker: DirectTouchScrollTicker?
@@ -63,14 +71,22 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("不支持从编码器创建触摸控制视图") }
 
     func configure(aspectRatio: Double?, streamID: UUID?, enabled: Bool, allowsLeftEdgeReveal: Bool = true,
+                   pointTransform: ((CGPoint) -> CGPoint)? = nil,
+                   onPinch: ((PadPinchPhase, CGFloat, CGPoint) -> Void)? = nil,
                    onSend: @escaping (RemoteTouchInput) -> Void) {
         if self.streamID != streamID || interaction.aspectRatio != aspectRatio || !enabled
             || interaction.allowsLeftEdgeReveal != allowsLeftEdgeReveal { cancelInteraction() }
         self.streamID = streamID
+        self.pointTransform = pointTransform
+        self.onPinch = onPinch
         interaction.aspectRatio = aspectRatio
         interaction.allowsLeftEdgeReveal = allowsLeftEdgeReveal
         interaction.onSend = onSend
         isUserInteractionEnabled = enabled
+    }
+
+    private func mapped(_ point: CGPoint) -> CGPoint {
+        pointTransform?(point) ?? point
     }
 
     override func layoutSubviews() {
@@ -100,14 +116,17 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
         scroll.minimumNumberOfTouches = 2
         scroll.maximumNumberOfTouches = 2
+        twoFingerScrollRecognizer = scroll
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        pinchRecognizer = pinch
         for gesture in [tap, hold] {
             gesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue),
                                          NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         }
-        for gesture in [rightTap, scroll] {
+        for gesture in [rightTap, scroll, pinch] {
             gesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
         }
-        for gesture in [tap, rightTap, hold, drag, fingerScroll, scroll] {
+        for gesture in [tap, rightTap, hold, drag, fingerScroll, scroll, pinch] {
             gesture.delegate = self
             addGestureRecognizer(gesture)
         }
@@ -119,7 +138,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
         if recognizer.state == .ended {
-            let point = recognizer.location(in: self)
+            let point = mapped(recognizer.location(in: self))
             let target = tapOrigin.flatMap {
                 interaction.allowsLeftEdgeReveal && DirectTouchEdgeGesture.containsTap($0, size: bounds.size, aspectRatio: interaction.aspectRatio) ? $0 : nil
             } ?? point
@@ -128,32 +147,33 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         }
     }
     @objc private func rightTapped(_ recognizer: UITapGestureRecognizer) {
-        if recognizer.state == .ended { interaction.tap(at: recognizer.location(in: self), right: true) }
+        if recognizer.state == .ended { interaction.tap(at: mapped(recognizer.location(in: self)), right: true) }
     }
     @objc private func held(_ recognizer: UILongPressGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            interaction.beginHold(at: recognizer.location(in: self))
+            interaction.beginHold(at: mapped(recognizer.location(in: self)))
         case .changed:
             if recognizer.numberOfTouches == 1 {
-                interaction.moveHold(to: recognizer.location(in: self))
+                interaction.moveHold(to: mapped(recognizer.location(in: self)))
             } else {
                 interaction.endHold()
             }
         case .ended:
-            interaction.endHold(at: recognizer.location(in: self))
+            interaction.endHold(at: mapped(recognizer.location(in: self)))
         case .cancelled, .failed:
             interaction.endHold()
         default: break
         }
     }
     @objc private func dragged(_ recognizer: UIPanGestureRecognizer) {
-        let point = recognizer.location(in: self)
+        let point = mapped(recognizer.location(in: self))
         switch recognizer.state {
         case .began:
             dragSuppressed = false
+            let raw = recognizer.location(in: self)
             let translation = recognizer.translation(in: self)
-            interaction.beginDrag(at: CGPoint(x: point.x - translation.x, y: point.y - translation.y))
+            interaction.beginDrag(at: mapped(CGPoint(x: raw.x - translation.x, y: raw.y - translation.y)))
             interaction.moveDrag(to: point)
         case .changed:
             if recognizer.numberOfTouches > 1 { interaction.endDrag(); dragSuppressed = true }
@@ -166,7 +186,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         }
     }
     @objc private func fingerScrolled(_ recognizer: UIPanGestureRecognizer) {
-        let point = fingerTouch?.location(in: self) ?? recognizer.location(in: self)
+        let point = mapped(fingerTouch?.location(in: self) ?? recognizer.location(in: self))
         let translation = fingerOrigin.translation(to: point)
         switch recognizer.state {
         case .began:
@@ -190,12 +210,16 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         }
     }
     @objc private func scrolled(_ recognizer: UIPanGestureRecognizer) {
+        if isPinching {
+            recognizer.setTranslation(.zero, in: self)
+            return
+        }
         switch recognizer.state {
         case .began:
             fingerPan.cancel()
             interaction.endHold()
             interaction.endHover()
-            scrollAnchor = recognizer.location(in: self)
+            scrollAnchor = mapped(recognizer.location(in: self))
             dragSuppressed = true
         case .changed: break
         case .ended, .cancelled, .failed:
@@ -206,6 +230,34 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
         guard let scrollAnchor else { return }
         interaction.scroll(at: scrollAnchor, translation: recognizer.translation(in: self))
         recognizer.setTranslation(.zero, in: self)
+    }
+    @objc private func pinched(_ recognizer: UIPinchGestureRecognizer) {
+        guard !previewNavigation, let onPinch else { return }
+        let anchor = recognizer.location(in: self)
+        switch recognizer.state {
+        case .began:
+            isPinching = false
+            fingerPan.cancel()
+            interaction.endHold()
+            interaction.endHover()
+        case .changed:
+            if !isPinching {
+                guard abs(recognizer.scale - 1.0) > 0.06 else { return }
+                isPinching = true
+                scrollAnchor = nil
+                onPinch(.began, 1.0, anchor)
+                recognizer.scale = 1.0
+                return
+            }
+            onPinch(.changed, recognizer.scale, anchor)
+        case .ended, .cancelled, .failed:
+            if isPinching {
+                isPinching = false
+                onPinch(.ended, recognizer.scale, anchor)
+            }
+        default:
+            break
+        }
     }
     @objc func cancelInteraction() {
         scrollAnchor = nil
@@ -229,7 +281,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
                            shouldReceive touch: UITouch) -> Bool {
         if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTouchesRequired == 1 {
             tapUsesFinger = touch.type == .direct
-            tapOrigin = touch.location(in: self)
+            tapOrigin = mapped(touch.location(in: self))
         }
         if gestureRecognizer === fingerRecognizer, touch.type == .direct {
             // 点按结束时 pan 可能直接 failed，不会进入目标回调；新触点必须主动替换旧起点。
@@ -238,7 +290,7 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
             if gestureRecognizer.numberOfTouches == 0 || fingerTouch == nil || previousEnded || reusedTouch {
                 fingerTouch = touch
                 fingerTouchStartTimestamp = touch.timestamp
-                fingerOrigin.begin(at: touch.location(in: self))
+                fingerOrigin.begin(at: mapped(touch.location(in: self)))
             }
         }
         if latestTouch !== touch {
@@ -256,12 +308,16 @@ final class DirectTouchView: UIView, UIGestureRecognizerDelegate {
            other === owner.pinchGestureRecognizer || other === owner.panGestureRecognizer {
             return true
         }
+        let isPinchAndScroll = (gestureRecognizer === pinchRecognizer && other === twoFingerScrollRecognizer)
+            || (gestureRecognizer === twoFingerScrollRecognizer && other === pinchRecognizer)
+        if isPinchAndScroll { return !previewNavigation && onPinch != nil }
         return gestureRecognizer is UIPanGestureRecognizer && other is UIPanGestureRecognizer
             && gestureRecognizer.view === self && other.view === self
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        let location = gestureRecognizer.location(in: self)
+        if gestureRecognizer === pinchRecognizer { return !previewNavigation && onPinch != nil }
+        let location = mapped(gestureRecognizer.location(in: self))
         return DirectTouchGeometry.point(location, in: bounds.size, aspectRatio: interaction.aspectRatio) != nil
     }
 }

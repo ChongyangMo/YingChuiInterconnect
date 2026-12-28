@@ -5,17 +5,23 @@ import YingchuiProtocol
 extension PadConnectionModel {
     func configureRelayService() {
         savedHostsStore.seedIfMissing(hostID: lastHostID, name: lastHostName)
+        // 启动时立即展示已保存主机，避免轮询完成前或主机短暂离线时列表空白。
+        publishDiscoveredRoutes()
         let service = PadRelayService(queue: networkQueue, log: eventLog, savedHosts: savedHostsStore)
         relayService = service
         service.onOnlineHosts = { [weak self] hosts in
             guard let self else { return }
+            for item in hosts {
+                self.savedHostsStore.save(hostID: item.hostID, name: item.name, platform: item.platform)
+            }
             self.relayDiscoveredHosts = hosts.map {
                 DiscoveredHost(
                     endpoint: .hostPort(host: "127.0.0.1", port: 1),
                     name: $0.name,
                     hostID: $0.hostID,
                     platform: $0.platform,
-                    isRelay: true
+                    isRelay: true,
+                    isOnline: true
                 )
             }
             self.publishDiscoveredRoutes()
@@ -76,6 +82,7 @@ extension PadConnectionModel {
             throw RelayError.networkError("中继服务尚未初始化")
         }
         let handle = try await service.openSession(hostID: nil, remoteCode: normalized, clientID: deviceID)
+        savedHostsStore.save(hostID: handle.hostID, name: handle.name, platform: handle.platform)
 
         enterFullScreenAfterConnection = false
         shouldPresentFullScreen = false

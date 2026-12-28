@@ -38,10 +38,26 @@ extension PadConnectionModel {
     }
 
     func publishDiscoveredRoutes() {
-        var hosts = Dictionary(relayDiscoveredHosts.map { ($0.hostID, $0) }, uniquingKeysWith: { _, last in last })
-        for host in networkDiscoveredHosts { hosts[host.hostID] = host }
-        for host in usbDiscoveredHosts.values { hosts[host.hostID] = host }
-        let merged = hosts.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        // 长期保留已保存主机，按优先级覆盖：已保存(离线占位) < 中继在线 < 局域网发现 < USB 直连。
+        var hosts: [String: DiscoveredHost] = [:]
+        for saved in savedHostsStore.all() {
+            let platform = RemoteHostPlatform(rawValue: saved.platform) ?? .mac
+            hosts[saved.hostID.uppercased()] = DiscoveredHost(
+                endpoint: .hostPort(host: "127.0.0.1", port: 1),
+                name: saved.name,
+                hostID: saved.hostID.uppercased(),
+                platform: platform,
+                isRelay: true,
+                isOnline: false
+            )
+        }
+        for host in relayDiscoveredHosts { hosts[host.hostID.uppercased()] = host }
+        for host in networkDiscoveredHosts { hosts[host.hostID.uppercased()] = host }
+        for host in usbDiscoveredHosts.values { hosts[host.hostID.uppercased()] = host }
+        let merged = hosts.values.sorted {
+            if $0.isOnline != $1.isOnline { return $0.isOnline && !$1.isOnline }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
         refreshDesiredEndpoint(from: merged)
         Task { @MainActor [weak self] in self?.discoveredHosts = merged }
     }

@@ -168,7 +168,8 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
     }
     private async Task SendCursorAsync(CancellationToken token)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
+        bool isRelay = host.GetRelaySession(RemoteEndPoint) != null;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(isRelay ? 50 : 20));
         string? previous = null;
         try
         {

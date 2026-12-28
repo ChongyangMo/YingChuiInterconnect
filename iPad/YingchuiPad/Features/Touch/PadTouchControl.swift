@@ -28,14 +28,19 @@ struct PadControlModePicker: View {
 
 struct PadVideoInteractionSurface: View {
     @ObservedObject var model: PadConnectionModel
+    var zoomState: PadFullScreenZoomState? = nil
     @AppStorage(PadControlMode.preferenceKey) private var mode: PadControlMode = .mouseKeyboard
 
     var body: some View {
         if mode == .touch {
             let streamID = model.activeStreamID
-            DirectTouchSurface(aspectRatio: model.videoAspectRatio, streamID: streamID,
+            DirectTouchSurface(
+                aspectRatio: model.videoAspectRatio,
+                streamID: streamID,
                 enabled: model.isPaired && model.videoIsPlaying && !model.displayModeChanging && model.supportsDirectTouch,
-                allowsLeftEdgeReveal: model.hostCapabilities.stageManager
+                allowsLeftEdgeReveal: model.hostCapabilities.stageManager,
+                pointTransform: zoomState.map { zoom in { zoom.basePoint(fromViewportPoint: $0) } },
+                onPinch: zoomState.map { zoom in { zoom.handlePinch(phase: $0, scaleFactor: $1, anchor: $2) } }
             ) { touch in
                 if let streamID { model.sendTouch(touch, streamID: streamID) }
             }
@@ -49,11 +54,18 @@ struct PadVideoInteractionSurface: View {
             RemoteGestureSurface(
                 streamID: model.activeStreamID,
                 enabled: model.isPaired && model.videoIsPlaying && !model.displayModeChanging,
-                onMove: { model.sendPointerDelta(x: $0, y: $1) },
+                pointerScale: 1.0,
+                onMove: { dx, dy in
+                    let factor = zoomState?.pointerScaleFactor(captureWidth: model.videoRenderer.cursor.captureBounds?.width) ?? 1.25
+                    model.sendPointerDelta(x: dx * factor, y: dy * factor) { nx, ny in
+                        zoomState?.autoPanForCursor(normalizedX: nx, normalizedY: ny)
+                    }
+                },
                 onTap: { model.sendMouseClick(button: .left) },
                 onRightTap: { model.sendMouseClick(button: .right) },
                 onScroll: { model.sendScroll(deltaX: $0, deltaY: $1) },
-                onDragChanged: { model.sendMouseButton(button: .left, pressed: $0) }
+                onDragChanged: { model.sendMouseButton(button: .left, pressed: $0) },
+                onPinch: zoomState.map { zoom in { zoom.handlePinch(phase: $0, scaleFactor: $1, anchor: $2) } }
             )
         }
     }

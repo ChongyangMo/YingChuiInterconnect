@@ -8,13 +8,13 @@ import YingchuiProtocol
 extension PadConnectionModel {
     @MainActor
     func restartBrowsing() {
-        discoveredHosts = []
         discoveryStatus = "正在重新查找附近的电脑"
         networkQueue.async { [weak self] in
             guard let self else { return }
             self.stopBrowsingOnNetworkQueue()
             // 用户主动刷新时仍可查找其他电脑；正常回传不持续搜索。
             self.discoveryPausedForConnection = false
+            self.publishDiscoveredRoutes()
             self.startBrowsingOnNetworkQueue()
             self.relayService?.refreshNow()
         }

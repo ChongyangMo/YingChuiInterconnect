@@ -7,6 +7,7 @@ struct FullScreenVideoView: View {
     @ObservedObject var model: PadConnectionModel
     @Binding var isPresented: Bool
     @State private var showKeyboard = false
+    @StateObject private var zoomState = PadFullScreenZoomState()
 
     var body: some View {
         ZStack {
@@ -15,12 +16,15 @@ struct FullScreenVideoView: View {
 
             FullScreenVideoSurface(
                 renderer: model.videoRenderer,
+                zoomScale: zoomState.scale,
+                zoomOffset: zoomState.offset,
                 onViewportChange: { size in
+                    zoomState.updateLayout(viewportSize: size, aspectRatio: model.videoAspectRatio)
                     updateViewport(size, nativeScale: displayScale)
                 }
             )
 
-            PadVideoInteractionSurface(model: model)
+            PadVideoInteractionSurface(model: model, zoomState: zoomState)
 
             Group {
                 if !model.videoIsPlaying || !model.isConnected {
@@ -54,6 +58,20 @@ struct FullScreenVideoView: View {
 
                     Spacer()
 
+                    if zoomState.isZoomed {
+                        Button {
+                            zoomState.reset(animated: true)
+                        } label: {
+                            Text(zoomState.zoomBadgeText)
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.yingchuiPlain)
+                        .accessibilityLabel("重置缩放")
+                    }
+
                     PadMoreMenu(model: model, onExitFullScreen: { isPresented = false }) {
                         showKeyboard = true
                     }
@@ -70,6 +88,15 @@ struct FullScreenVideoView: View {
         .modifier(KeyboardPresentationSmokeTest(model: model, isPresented: $showKeyboard))
         .onAppear {
             model.requestKeyFrame()
+        }
+        .onDisappear {
+            zoomState.reset(animated: false)
+        }
+        .onChange(of: model.videoAspectRatio) { _, ratio in
+            zoomState.updateLayout(viewportSize: zoomState.viewportSize, aspectRatio: ratio)
+        }
+        .onChange(of: model.activeCaptureDisplayID) { _, _ in
+            zoomState.reset(animated: false)
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
@@ -88,6 +115,8 @@ struct FullScreenVideoView: View {
 
 struct FullScreenVideoSurface: View {
     let renderer: VideoRenderer
+    var zoomScale: CGFloat = 1.0
+    var zoomOffset: CGSize = .zero
     let onViewportChange: (CGSize) -> Void
 
     var body: some View {
@@ -95,6 +124,9 @@ struct FullScreenVideoSurface: View {
         // 两者分开，避免输入时重建显示器、解码器和声音链路。
         VideoSurfaceView(renderer: renderer, videoGravity: .resizeAspect)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scaleEffect(zoomScale)
+            .offset(zoomOffset)
+            .clipped()
             .background {
                 GeometryReader { viewport in
                     Color.clear

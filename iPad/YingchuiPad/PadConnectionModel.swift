@@ -12,6 +12,7 @@ struct DiscoveredHost: Identifiable, Hashable {
     let hostID: String
     var platform: RemoteHostPlatform = .mac
     var isRelay: Bool = false
+    var isOnline: Bool = true
 
     var id: String { hostID }
     var endpointDescription: String { endpoint.debugDescription }

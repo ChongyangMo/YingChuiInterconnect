@@ -7,8 +7,9 @@ struct PadSavedHost: Codable, Equatable, Sendable {
     let platform: String
 }
 
-/// 持久化已配对主机元数据，用于离开局域网时通过中继发现可连接电脑（不含密钥）。
+/// 持久化已配对主机元数据，用于离开局域网时长期保留并快速重连（不含密钥）。
 final class PadSavedHostsStore: @unchecked Sendable {
+    private static let defaultsKey = "YingchuiSavedHostsV1"
     private let lock = NSLock()
     private var hosts: [String: PadSavedHost] = [:]
 
@@ -77,21 +78,28 @@ final class PadSavedHostsStore: @unchecked Sendable {
     }
 
     private func loadFromDisk() {
-        guard let url = try? fileURL(),
-              let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([PadSavedHost].self, from: data) else {
-            return
+        var loaded: [PadSavedHost] = []
+        if let url = try? fileURL(),
+           let data = try? Data(contentsOf: url),
+           let list = try? JSONDecoder().decode([PadSavedHost].self, from: data) {
+            loaded.append(contentsOf: list)
+        }
+        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+           let list = try? JSONDecoder().decode([PadSavedHost].self, from: data) {
+            loaded.append(contentsOf: list)
         }
         lock.lock()
-        for item in list {
+        for item in loaded {
             hosts[item.hostID.uppercased()] = item
         }
         lock.unlock()
     }
 
     private func persist(_ list: [PadSavedHost]) {
-        guard let url = try? fileURL(),
-              let data = try? JSONEncoder().encode(list) else { return }
-        try? data.write(to: url, options: .atomic)
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        if let url = try? fileURL() {
+            try? data.write(to: url, options: .atomic)
+        }
     }
 }

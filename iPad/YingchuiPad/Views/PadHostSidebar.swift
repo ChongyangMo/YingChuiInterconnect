@@ -65,8 +65,9 @@ struct PadHostSidebar: View {
                 if host.isRelay {
                     Image(systemName: "globe")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("远程中继")
+                        .foregroundStyle(host.isOnline ? Color.green : .secondary)
+                        .opacity(host.isOnline ? 1 : 0.45)
+                        .accessibilityLabel(host.isOnline ? "远程在线" : "已保存")
                 }
                 Image(systemName: selected ? "checkmark" : "chevron.right")
                     .font(.caption.weight(.semibold))

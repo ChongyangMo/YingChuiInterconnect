@@ -7,13 +7,21 @@ import YingchuiProtocol
 
 extension PadConnectionModel {
     @MainActor
-    func sendPointerDelta(x: Double, y: Double) {
+    func sendPointerDelta(x: Double, y: Double, onCursorMoved: ((CGFloat, CGFloat) -> Void)? = nil) {
         guard isPaired else { return }
         guard x.isFinite, y.isFinite else { statusText = "鼠标移动坐标无效"; return }
         videoRenderer.prepareForInteraction()
         let epoch = connectionEpoch.value
         let cursorInput = videoRenderer.cursor.move(deltaX: x, deltaY: y)
         let cursorStreamID = videoRenderer.cursor.streamID
+        if let onCursorMoved,
+           let pos = videoRenderer.cursor.position,
+           let bounds = videoRenderer.cursor.captureBounds,
+           bounds.width > 1, bounds.height > 1 {
+            let nx = CGFloat((pos.x - bounds.x) / bounds.width)
+            let ny = CGFloat((pos.y - bounds.y) / bounds.height)
+            onCursorMoved(nx, ny)
+        }
         let enteredAt = DispatchTime.now().uptimeNanoseconds
         networkQueue.async { [weak self] in
             guard let self, self.connectionEpoch.value == epoch, self.connection != nil else { return }
@@ -31,7 +39,9 @@ extension PadConnectionModel {
             let flushID = UUID()
             self.pointerFlushID = flushID
             self.controlPipelineMetrics.firstPendingMove = now
-            self.networkQueue.asyncAfter(deadline: .now() + .milliseconds(2)) { [weak self] in
+            // 中继链路按 16ms (~60Hz) 合并发送指针位置，避免高频小包堵塞控制隧道；本地预测仍保持 0ms 瞬时响应。
+            let mergeDelayMs = self.desiredRelayHostID != nil ? 16 : 2
+            self.networkQueue.asyncAfter(deadline: .now() + .milliseconds(mergeDelayMs)) { [weak self] in
                 guard let self, self.connectionEpoch.value == epoch, self.pointerFlushID == flushID else { return }
                 self.flushPointerDelta()
             }
