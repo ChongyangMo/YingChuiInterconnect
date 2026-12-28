@@ -219,7 +219,7 @@ final class MacRelayHostManager: @unchecked Sendable {
         request.setValue(hostName, forHTTPHeaderField: "X-Interconnect-Host-Name")
         request.setValue("mac", forHTTPHeaderField: "X-Interconnect-Platform")
 
-        let task = RelayHTTPClient.session.webSocketTask(with: request)
+        let task = RelayHTTPClient.webSocketSession.webSocketTask(with: request)
         controlTask = task
         task.resume()
         reconnectAttempt = 0

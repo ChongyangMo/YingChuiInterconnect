@@ -246,6 +246,15 @@ public enum RelayHTTPClient {
         return URLSession(configuration: config)
     }()
 
+    /// 长连接 WebSocket 必须使用独立会话，避免短请求 timeoutIntervalForResource=20 在 20 秒后强杀实时隧道。
+    public static let webSocketSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 60 * 60 * 24 * 7
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
     public static func post<Req: Encodable, Res: Decodable>(
         baseURL: URL,
         path: String,

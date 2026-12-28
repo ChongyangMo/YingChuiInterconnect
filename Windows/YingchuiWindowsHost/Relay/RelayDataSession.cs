@@ -1,7 +1,7 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Threading.Channels;
 using YingchuiWindowsHost.Hosting;
 
 namespace YingchuiWindowsHost.Relay;
@@ -14,6 +14,7 @@ public sealed class RelayDataSession : IAsyncDisposable
     public const byte KindPing = 5;
     public const byte KindPong = 6;
     private const int MaxFrameBytes = 65536 + 1;
+    private const int MaxVideoQueuePackets = 512;
 
     private readonly string sessionID;
     private readonly Uri wsUri;
@@ -23,19 +24,10 @@ public sealed class RelayDataSession : IAsyncDisposable
     private readonly Action<int> onLocalPortBound;
     private readonly Action<string, int?> onClosed;
 
-    private readonly Channel<byte[]> priorityQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(512)
-    {
-        SingleReader = true,
-        SingleWriter = false,
-        FullMode = BoundedChannelFullMode.Wait
-    });
-    private readonly Channel<byte[]> videoQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(512)
-    {
-        SingleReader = true,
-        SingleWriter = false,
-        FullMode = BoundedChannelFullMode.DropOldest
-    });
-    private int queuedVideoPackets;
+    private readonly ConcurrentQueue<byte[]> priorityQueue = new();
+    private readonly ConcurrentQueue<byte[]> videoQueue = new();
+    private readonly SemaphoreSlim sendSignal = new(0, 1);
+    private int writeSignaled;
 
     private readonly CancellationTokenSource stop = new();
     private readonly ClientWebSocket socket = new();
@@ -66,7 +58,7 @@ public sealed class RelayDataSession : IAsyncDisposable
         _ = RunAsync(hostToken);
     }
 
-    public bool CanAcceptDeltaFrame() => Volatile.Read(ref queuedVideoPackets) < 160;
+    public bool CanAcceptDeltaFrame() => videoQueue.Count < 200;
 
     public void SendVideoPacket(byte[] encryptedDatagram)
     {
@@ -74,9 +66,28 @@ public sealed class RelayDataSession : IAsyncDisposable
         var frame = new byte[1 + encryptedDatagram.Length];
         frame[0] = KindVideo;
         Buffer.BlockCopy(encryptedDatagram, 0, frame, 1, encryptedDatagram.Length);
-        if (videoQueue.Writer.TryWrite(frame))
+        while (videoQueue.Count >= MaxVideoQueuePackets)
         {
-            Interlocked.Increment(ref queuedVideoPackets);
+            if (!videoQueue.TryDequeue(out _)) break;
+        }
+        videoQueue.Enqueue(frame);
+        SignalWrite();
+    }
+
+    private void EnqueuePriority(byte[] frame)
+    {
+        if (stop.IsCancellationRequested) return;
+        priorityQueue.Enqueue(frame);
+        SignalWrite();
+    }
+
+    private void SignalWrite()
+    {
+        if (Interlocked.Exchange(ref writeSignaled, 1) == 0)
+        {
+            try { sendSignal.Release(); }
+            catch (ObjectDisposedException) { }
+            catch (SemaphoreFullException) { }
         }
     }
 
@@ -108,7 +119,11 @@ public sealed class RelayDataSession : IAsyncDisposable
             var wsReadTask = WebSocketReadLoopAsync(localStream, token);
             var tcpReadTask = LocalTcpReadLoopAsync(localStream, token);
 
-            await Task.WhenAny(wsWriteTask, wsReadTask, tcpReadTask).ConfigureAwait(false);
+            var finished = await Task.WhenAny(wsWriteTask, wsReadTask, tcpReadTask).ConfigureAwait(false);
+            if (finished.IsFaulted && finished.Exception?.InnerException != null)
+            {
+                throw finished.Exception.InnerException;
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
@@ -131,7 +146,7 @@ public sealed class RelayDataSession : IAsyncDisposable
             var frame = new byte[1 + read];
             frame[0] = KindControl;
             Buffer.BlockCopy(buffer, 0, frame, 1, read);
-            await priorityQueue.Writer.WriteAsync(frame, token).ConfigureAwait(false);
+            EnqueuePriority(frame);
         }
     }
 
@@ -162,7 +177,7 @@ public sealed class RelayDataSession : IAsyncDisposable
                 var pong = new byte[total];
                 Buffer.BlockCopy(buffer, 0, pong, 0, total);
                 pong[0] = KindPong;
-                priorityQueue.Writer.TryWrite(pong);
+                EnqueuePriority(pong);
             }
             else if (kind == KindPong)
             {
@@ -179,27 +194,19 @@ public sealed class RelayDataSession : IAsyncDisposable
     {
         while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
         {
-            byte[]? frame = null;
-            if (priorityQueue.Reader.TryRead(out var high))
+            if (priorityQueue.TryDequeue(out var high))
             {
-                frame = high;
-            }
-            else if (videoQueue.Reader.TryRead(out var video))
-            {
-                Interlocked.Decrement(ref queuedVideoPackets);
-                frame = video;
-            }
-            else
-            {
-                var waitPriority = priorityQueue.Reader.WaitToReadAsync(token).AsTask();
-                var waitVideo = videoQueue.Reader.WaitToReadAsync(token).AsTask();
-                await Task.WhenAny(waitPriority, waitVideo).ConfigureAwait(false);
+                await socket.SendAsync(high, WebSocketMessageType.Binary, true, token).ConfigureAwait(false);
                 continue;
             }
-            if (frame != null)
+            if (videoQueue.TryDequeue(out var video))
             {
-                await socket.SendAsync(frame, WebSocketMessageType.Binary, true, token).ConfigureAwait(false);
+                await socket.SendAsync(video, WebSocketMessageType.Binary, true, token).ConfigureAwait(false);
+                continue;
             }
+            Interlocked.Exchange(ref writeSignaled, 0);
+            if (!priorityQueue.IsEmpty || !videoQueue.IsEmpty) continue;
+            await sendSignal.WaitAsync(token).ConfigureAwait(false);
         }
     }
 
@@ -207,8 +214,6 @@ public sealed class RelayDataSession : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         stop.Cancel();
-        priorityQueue.Writer.TryComplete();
-        videoQueue.Writer.TryComplete();
         try { localClient?.Close(); localClient?.Dispose(); } catch { }
         try
         {
@@ -220,6 +225,7 @@ public sealed class RelayDataSession : IAsyncDisposable
         }
         catch { }
         socket.Dispose();
+        sendSignal.Dispose();
         stop.Dispose();
         onClosed(sessionID, boundLocalPort);
     }

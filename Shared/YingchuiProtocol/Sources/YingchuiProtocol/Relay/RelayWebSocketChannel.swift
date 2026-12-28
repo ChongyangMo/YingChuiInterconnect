@@ -26,7 +26,7 @@ public final class RelayWebSocketChannel: @unchecked Sendable {
     private var closed = false
     private var keepaliveTimer: DispatchSourceTimer?
 
-    public init(request: URLRequest, session: URLSession = RelayHTTPClient.session, queue: DispatchQueue) {
+    public init(request: URLRequest, session: URLSession = RelayHTTPClient.webSocketSession, queue: DispatchQueue) {
         self.task = session.webSocketTask(with: request)
         self.task.maximumMessageSize = RelayFrameCodec.maximumPayload + 16
         self.queue = queue
