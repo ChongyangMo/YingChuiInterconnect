@@ -98,6 +98,7 @@ extension MacHostModel {
         stopStreaming(preservingVirtualDisplay: true)
         let virtualSession: MacVirtualDisplaySession
         do {
+            try macStreamCoordinator.suspendIfNeeded()
             try virtualDisplayManager.reconcileDisplays()
             let physical = try virtualDisplayManager.physicalDisplays()
             let selected = virtualDisplayManager.activePhysicalDisplayID ?? selectedDisplayForStreaming.value
@@ -124,6 +125,9 @@ extension MacHostModel {
             streamDisplayPlacement = placement
         } catch {
             releaseStreamPowerActivity()
+            if virtualDisplayManager.activeDisplayID == nil {
+                macStreamCoordinator.resumeIfSuspended()
+            }
             eventLog.record("Retina 虚拟显示器启动失败：\(error.localizedDescription)")
             session.send(
                 WireMessage(

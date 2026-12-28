@@ -122,7 +122,21 @@ def resolve_mac_host(config: dict, manual_host: str | None) -> tuple[str, list[s
     raise RuntimeError(f"无法通过 SSH 连接到 Mac（已尝试：{', '.join(candidates)}），请检查网线或无线局域网连接")
 
 
+def git_file_modes() -> dict[str, str]:
+    modes: dict[str, str] = {}
+    try:
+        output = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=ROOT)
+    except Exception:
+        return modes
+    for entry in filter(None, output.decode("utf-8", errors="replace").split("\0")):
+        metadata, name = entry.split("\t", 1)
+        mode = metadata.split()[0]
+        modes[name] = mode
+    return modes
+
+
 def create_source_archive() -> tuple[bytes, int]:
+    modes = git_file_modes()
     buffer = io.BytesIO()
     file_count = 0
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
@@ -131,12 +145,24 @@ def create_source_archive() -> tuple[bytes, int]:
             if not base_dir.exists():
                 continue
             for item in sorted(base_dir.rglob("*")):
-                if not item.is_file():
+                if not item.is_file() and not item.is_symlink():
                     continue
                 if any(part in EXCLUDED_PARTS for part in item.parts):
                     continue
                 arcname = item.relative_to(ROOT).as_posix()
-                archive.add(item, arcname=arcname)
+                mode = modes.get(arcname)
+                if mode == "120000":
+                    target = item.readlink().as_posix() if item.is_symlink() else item.read_text(encoding="utf-8").strip("\r\n")
+                    info = tarfile.TarInfo(arcname)
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = target
+                    info.mode = 0o777
+                    archive.addfile(info)
+                else:
+                    info = archive.gettarinfo(str(item), arcname=arcname)
+                    info.mode = 0o755 if mode == "100755" else 0o644
+                    with item.open("rb") as source:
+                        archive.addfile(info, source)
                 file_count += 1
     return buffer.getvalue(), file_count
 
@@ -146,7 +172,11 @@ def sync_sources(ssh_base: list[str], remote_dir: str) -> None:
     payload, file_count = create_source_archive()
     size_kb = len(payload) / 1024.0
     log(f"共打包 {file_count} 个文件（{size_kb:.1f} KB），正在同步到 Mac：{remote_dir}")
-    remote_cmd = f"mkdir -p '{remote_dir}' && tar -xzf - -C '{remote_dir}'"
+    remote_cmd = (
+        f"mkdir -p '{remote_dir}' && "
+        f"rm -rf '{remote_dir}/Mac/Vendor/Sparkle.framework' && "
+        f"tar -xzf - -C '{remote_dir}'"
+    )
     process = subprocess.run(ssh_base + [remote_cmd], input=payload)
     if process.returncode != 0:
         raise RuntimeError(f"同步源码到 Mac 失败，退出码：{process.returncode}")

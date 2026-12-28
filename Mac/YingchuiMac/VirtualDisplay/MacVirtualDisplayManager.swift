@@ -22,6 +22,7 @@ final class MacVirtualDisplayManager: @unchecked Sendable {
     )
     var onRestored: (@Sendable () -> Void)?
     var onFailure: (@Sendable (String) -> Void)?
+    var onDeactivated: (@Sendable () -> Void)?
     private var captureRecovery = DisplayCaptureRecoveryWindow()
     private var observedPhysicalDisplays: Set<CGDirectDisplayID>?
     private var bridge: YCVirtualDisplayBridge?
@@ -223,6 +224,7 @@ final class MacVirtualDisplayManager: @unchecked Sendable {
                 pendingDeactivationID = nil
                 try releaseOnLock()
             }
+            onDeactivated?()
         } catch { reportRestorationFailure(error) }
     }
 
@@ -329,13 +331,15 @@ final class MacVirtualDisplayManager: @unchecked Sendable {
 
     private func deactivateIfStillScheduled(id deactivationID: UUID) {
         do {
-            try lock.withLock {
+            let released = try lock.withLock { () -> Bool in
                 guard pendingDeactivationID == deactivationID,
-                      let pendingDeactivation, !pendingDeactivation.isCancelled else { return }
+                      let pendingDeactivation, !pendingDeactivation.isCancelled else { return false }
                 self.pendingDeactivation = nil
                 pendingDeactivationID = nil
                 try releaseOnLock()
+                return true
             }
+            if released { onDeactivated?() }
         } catch { reportRestorationFailure(error) }
     }
 

@@ -61,6 +61,8 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
     let screenStreamer = MacScreenStreamer()
     let streamPowerActivity = MacStreamPowerActivity()
     let virtualDisplayManager: MacVirtualDisplayManager
+    let macStreamCoordinator: MacStreamCoordinator
+    var terminationObserver: NSObjectProtocol?
     let networkPathObserver = LocalNetworkPathObserver()
     let hostID: String
     var tlsIdentity: SecIdentity?
@@ -95,6 +97,7 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
                 .appending(path: "display-recovery.json")
         )
         virtualDisplayManager = MacVirtualDisplayManager(recoveryStore: displayRecoveryStore)
+        macStreamCoordinator = MacStreamCoordinator(log: eventLog, persistState: startServices)
         if let savedHostID = UserDefaults.standard.string(forKey: Self.hostIDKey),
            UUID(uuidString: savedHostID) != nil {
             hostID = savedHostID
@@ -174,6 +177,20 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
                 self?.publishStreamStatus(status, isStreaming: false)
             }
         }
+        virtualDisplayManager.onDeactivated = { [weak self] in
+            self?.macStreamCoordinator.resumeIfSuspended()
+        }
+        macStreamCoordinator.resumeIfSuspended()
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.screenStreamer.stop()
+            self.virtualDisplayManager.deactivate()
+            self.macStreamCoordinator.resumeIfSuspended()
+        }
 
         Task { @MainActor [weak self] in self?.refreshDisplays() }
 
@@ -211,6 +228,9 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
     }
 
     deinit {
+        if let terminationObserver {
+            NotificationCenter.default.removeObserver(terminationObserver)
+        }
         displayTopologyWorkItem?.cancel()
         pairingTimer?.cancel()
         listener?.cancel()
@@ -222,6 +242,7 @@ final class MacHostModel: ObservableObject, @unchecked Sendable {
         }
         screenStreamer.stop()
         virtualDisplayManager.deactivate()
+        macStreamCoordinator.resumeIfSuspended()
     }
 
     func publishSessionCount() {
