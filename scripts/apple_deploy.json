@@ -1,0 +1,19 @@
+{
+  "ssh_alias": "macmini",
+  "user": "chongyang",
+  "hosts": [
+    "192.168.50.2",
+    "chongyang2.local"
+  ],
+  "identity_file": "~/.ssh/macmini_ed25519",
+  "remote_dir": "/Users/chongyang/iPhone_Project/Yingchui/yingchuihulian",
+  "mac_install_app": "/Users/chongyang/Applications/鹰锤互联.app",
+  "ios_devices": [
+    "00008020-001A29513A05002E"
+  ],
+  "ios_bundle_id": "com.yingchui.interconnect.pad",
+  "configuration": "Debug",
+  "known_peers_path": "~/AppData/Local/QuickTransfer/known.json",
+  "launch_mac": true,
+  "launch_ios": true
+}
