@@ -102,8 +102,8 @@ public sealed partial class HostSession(HostServer host, TcpClient client) : IAs
                 await StopStreamAsync();
                 int port = message.Integer("videoPort");
                 if (port is < 1 or > 65535) throw new InvalidDataException("视频端口无效");
-                var relaySink = host.GetRelayVideoSink(RemoteEndPoint);
-                var candidate = relaySink != null ? new DesktopStream(relaySink) : new DesktopStream(Address, port);
+                var relaySession = host.GetRelaySession(RemoteEndPoint);
+                var candidate = relaySession != null ? new DesktopStream(relaySession) : new DesktopStream(Address, port);
                 stream = candidate;
                 try
                 {

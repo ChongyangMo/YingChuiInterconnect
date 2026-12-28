@@ -74,7 +74,9 @@ extension MacHostModel {
         do {
             let requested = StreamDimensions(width: width, height: height)
             var capabilities = message.videoCapabilities
-            var requestedBitRate = bitRate
+            let isRelaySession = relayHost.mediaSink(remoteEndpoint: session.remoteEndpoint) != nil
+            var requestedBitRate = isRelaySession ? min(bitRate, 4_000_000) : bitRate
+            let effectiveFrameRate = isRelaySession ? min(frameRate, 30) : frameRate
 #if DEBUG
             if let benchmark = try MacVideoBenchmarkSettings.load() {
                 capabilities = (capabilities ?? [VideoDecodeCapability(codec: .h264)])
@@ -84,10 +86,10 @@ extension MacHostModel {
             }
 #endif
             let offersHEVC = capabilities?.contains { $0.codec == VideoCodec.hevc.rawValue } == true
-            operatingPoint = try VideoStreamNegotiation.select(dimensions: requested, frameRate: frameRate,
+            operatingPoint = try VideoStreamNegotiation.select(dimensions: requested, frameRate: effectiveFrameRate,
                 bitRate: requestedBitRate, capabilities: capabilities,
                 hardwareHEVC: offersHEVC && MacVideoCodecSupport.canEncodeHEVC(requested))
-            fallbackFrameRate = try? VideoStreamNegotiation.select(dimensions: requested, frameRate: frameRate,
+            fallbackFrameRate = try? VideoStreamNegotiation.select(dimensions: requested, frameRate: effectiveFrameRate,
                 bitRate: requestedBitRate, capabilities: capabilities, hardwareHEVC: false).frameRate
             eventLog.record("视频协商结果：\(operatingPoint.codec.title)，\(operatingPoint.dimensions.width)×\(operatingPoint.dimensions.height)，\(operatingPoint.frameRate) 帧/秒")
         } catch {

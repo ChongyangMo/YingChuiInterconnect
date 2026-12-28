@@ -59,11 +59,11 @@ public sealed class RelayHostClient : IAsyncDisposable
         return cleaned.Length == 8 ? $"{cleaned[..4]}-{cleaned[4..]}" : code;
     }
 
-    public Action<byte[]>? GetVideoSink(IPEndPoint remoteEndPoint)
+    public RelayDataSession? GetDataSession(IPEndPoint remoteEndPoint)
     {
         if (!IPAddress.IsLoopback(remoteEndPoint.Address)) return null;
         return sessionsByLocalPort.TryGetValue(remoteEndPoint.Port, out var session)
-            ? session.SendVideoPacket
+            ? session
             : null;
     }
 

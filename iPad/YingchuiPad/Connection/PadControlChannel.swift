@@ -28,7 +28,8 @@ extension PadConnectionModel {
         guard let connection else { return }
         let now = DispatchTime.now().uptimeNanoseconds
         reportExpiredControlAcknowledgements(at: now)
-        if pendingPings.values.contains(where: { now > $0.uptimeNanoseconds && now - $0.uptimeNanoseconds > 5_000_000_000 }) {
+        let pingTimeoutNanoseconds: UInt64 = desiredRelayHostID != nil ? 15_000_000_000 : 5_000_000_000
+        if pendingPings.values.contains(where: { now > $0.uptimeNanoseconds && now - $0.uptimeNanoseconds > pingTimeoutNanoseconds }) {
             publishStatus("心跳超时，正在重新连接")
             connection.cancel()
             return

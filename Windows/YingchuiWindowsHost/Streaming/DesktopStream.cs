@@ -3,6 +3,7 @@ using YingchuiWindowsHost.Hosting;
 using YingchuiWindowsHost.Input;
 using YingchuiWindowsHost.Protocol;
 using YingchuiWindowsHost.Display;
+using YingchuiWindowsHost.Relay;
 
 namespace YingchuiWindowsHost.Streaming;
 
@@ -10,15 +11,17 @@ public sealed class DesktopStream : IAsyncDisposable
 {
     private readonly NativeCapture capture = new();
     private readonly VideoSender sender;
-    private readonly bool isRelay;
+    private readonly RelayDataSession? relaySession;
     private Task? running;
     private bool configured, stopping;
+    private bool awaitingRelayKeyFrame;
+    private long lastRelayKeyFrameRequestTick;
     private byte[]? sps, pps;
     private readonly TaskCompletionSource firstFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Guid ID => sender.StreamID;
     public string? CaptureTargetID { get; private set; }
-    public DesktopStream(IPAddress target, int port) { sender = new(target, port); isRelay = false; }
-    public DesktopStream(Action<byte[]> relayVideoSink) { sender = new(relayVideoSink); isRelay = true; }
+    public DesktopStream(IPAddress target, int port) { sender = new(target, port); relaySession = null; }
+    public DesktopStream(RelayDataSession session) { sender = new(session.SendVideoPacket); relaySession = session; }
     public async Task StartAsync(WireMessage request, HostSettings settings, WindowsCursor cursor, WindowsInput input,
         Func<Dictionary<string, object?>, Task> send, HostLog log, CancellationToken token, string? windowLayoutStatus = null)
     {
@@ -26,11 +29,11 @@ public sealed class DesktopStream : IAsyncDisposable
         int height = Math.Min(request.Integer("height"), settings.MaxHeight);
         int fps = Math.Min(request.Integer("frameRate"), settings.MaxFrameRate);
         int bitrate = Math.Min(request.Integer("bitRate"), settings.MaxBitRate);
-        if (isRelay)
+        if (relaySession != null)
         {
-            // 公网中继限制码率，避免单关键帧过大触发队列截断与公网拥塞。
-            bitrate = Math.Min(bitrate, 8_000_000);
-            fps = Math.Min(fps, 60);
+            // 公网中继控制带宽在稳态公网吞吐以下，避免 TCP 缓冲积压拖慢心跳导致反复重连。
+            bitrate = Math.Min(bitrate, 4_000_000);
+            fps = Math.Min(fps, 30);
         }
         if (width < 2 || height < 2 || fps < 15 || bitrate < 1000000) throw new InvalidDataException("视频请求参数无效");
         if (request.Text("displayMode") == "extended") throw new InvalidDataException("Windows 当前版本仅支持控制本机桌面");
@@ -71,6 +74,24 @@ public sealed class DesktopStream : IAsyncDisposable
             // VideoToolbox 接收长度前缀的 NAL 单元，参数集通过加密控制通道配置。
             var pictures = units.Where(nal => (nal[0] & 31) is not (7 or 8 or 9)).ToArray();
             if (pictures.Length == 0) return;
+            if (relaySession != null)
+            {
+                if (frame.KeyFrame)
+                {
+                    awaitingRelayKeyFrame = false;
+                }
+                else if (awaitingRelayKeyFrame || !relaySession.CanAcceptDeltaFrame())
+                {
+                    awaitingRelayKeyFrame = true;
+                    long now = Environment.TickCount64;
+                    if (now - lastRelayKeyFrameRequestTick >= 1500)
+                    {
+                        lastRelayKeyFrameRequestTick = now;
+                        capture.RequestKeyFrame();
+                    }
+                    return;
+                }
+            }
             sender.Send(H264AccessUnit.ToAvcc(pictures), frame.CapturedAtMicroseconds, frame.KeyFrame);
             firstFrame.TrySetResult();
         }, log, target.CaptureDevices);

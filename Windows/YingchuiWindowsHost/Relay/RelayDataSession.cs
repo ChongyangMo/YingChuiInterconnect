@@ -29,12 +29,13 @@ public sealed class RelayDataSession : IAsyncDisposable
         SingleWriter = false,
         FullMode = BoundedChannelFullMode.Wait
     });
-    private readonly Channel<byte[]> videoQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(4096)
+    private readonly Channel<byte[]> videoQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(512)
     {
         SingleReader = true,
         SingleWriter = false,
         FullMode = BoundedChannelFullMode.DropOldest
     });
+    private int queuedVideoPackets;
 
     private readonly CancellationTokenSource stop = new();
     private readonly ClientWebSocket socket = new();
@@ -65,13 +66,18 @@ public sealed class RelayDataSession : IAsyncDisposable
         _ = RunAsync(hostToken);
     }
 
+    public bool CanAcceptDeltaFrame() => Volatile.Read(ref queuedVideoPackets) < 160;
+
     public void SendVideoPacket(byte[] encryptedDatagram)
     {
         if (stop.IsCancellationRequested || encryptedDatagram.Length == 0 || encryptedDatagram.Length > 65536) return;
         var frame = new byte[1 + encryptedDatagram.Length];
         frame[0] = KindVideo;
         Buffer.BlockCopy(encryptedDatagram, 0, frame, 1, encryptedDatagram.Length);
-        videoQueue.Writer.TryWrite(frame);
+        if (videoQueue.Writer.TryWrite(frame))
+        {
+            Interlocked.Increment(ref queuedVideoPackets);
+        }
     }
 
     private async Task RunAsync(CancellationToken hostToken)
@@ -180,6 +186,7 @@ public sealed class RelayDataSession : IAsyncDisposable
             }
             else if (videoQueue.Reader.TryRead(out var video))
             {
+                Interlocked.Decrement(ref queuedVideoPackets);
                 frame = video;
             }
             else

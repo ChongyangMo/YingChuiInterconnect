@@ -114,7 +114,7 @@ public sealed class HostServer : IAsyncDisposable
         foreach (var session in current) session.Close();
         RefreshCode(); await Task.CompletedTask;
     }
-    public Action<byte[]>? GetRelayVideoSink(IPEndPoint remoteEndPoint) => Relay.GetVideoSink(remoteEndPoint);
+    public RelayDataSession? GetRelaySession(IPEndPoint remoteEndPoint) => Relay.GetDataSession(remoteEndPoint);
     public async ValueTask DisposeAsync()
     {
         stop.Cancel(); listener.Stop(); advertisement?.Dispose();
